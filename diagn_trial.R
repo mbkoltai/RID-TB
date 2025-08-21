@@ -3,9 +3,9 @@
 
 local({
   
-  data <- matrix(c(3, 76 - 3, 1, 49 - 1), 
-               nrow = 2, 
-               byrow = TRUE)
+  data <- matrix(c(3,76-3,1,49-1),
+               nrow=2, 
+               byrow=T)
 
 # Add row and column names (optional, for readability)
 rownames(data) <- c("Intervention", "Control")
