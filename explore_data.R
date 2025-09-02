@@ -14,8 +14,7 @@ l_RIDTB <- with(
     lapply(files, function(f) {
       df <- read_dta(f) %>% as_factor() %>% 
         select(where(~ !all(is.na(.))))   # remove columns that are all NA
-      df
-    }),
+      df}),
     file_path_sans_ext(basename(files))
   )
 )
@@ -37,3 +36,4 @@ lapply(
     colnames(tbl) <- c("Value", "Freq")
     tbl$Variable <- x
     tbl   } ) %>% bind_rows()
+
