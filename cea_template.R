@@ -133,7 +133,7 @@ ggplot(aes(x=value,fill=test)) +
 # p_unit_qft + r_pos*(1-r_attr_scr)*p_test2_pos_qft
 # solve for p_unit_ctb:
 # p_unit_qft + (1-r_attr_scr)*(r_pos*p_test2_pos_qft-r_pos*p_test2_pos_ctb-(1-r_pos)*p_test2_neg_ctb)
-lapply(seq(0.005,0.02,length.out=10) , \(x_prev) {
+lapply(seq(0.1/100,2/100,length.out=20) , \(x_prev) {
   with(list(
     preval=x_prev,          # current prevalence
     p_unit_qft=62,
@@ -144,7 +144,7 @@ lapply(seq(0.005,0.02,length.out=10) , \(x_prev) {
     p_test2_pos_ctb = 50.9,
     p_test2_neg_ctb = 19.2), {
     r_pos <- preval*sensit + (1-preval)*(1-specif)
-    p_unit_qft + (1-r_attr_scr)*(r_pos*p_test2_pos_qft-r_pos*p_test2_pos_ctb-(1-r_pos)*p_test2_neg_ctb)
+    p_unit_qft + (1-r_attr_scr)*(r_pos*(p_test2_pos_qft-p_test2_pos_ctb)-(1-r_pos)*p_test2_neg_ctb)
   })
 }) %>% unlist()
 
