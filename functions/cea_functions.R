@@ -59,7 +59,14 @@ standard_theme <- theme( # for publ plots
                         legend.title=element_text(size=22),
                         text=element_text(family="sans") )
 
+# discrete axes
+show_every_nth = function(n) {
+  return(function(x) {x[c(TRUE, rep(FALSE, n - 1))]})
+}
 
+# simple_cea_flag=F
+print(paste0("simple_cea_flag: ",simple_cea_flag ))
+if (simple_cea_flag) {
 ### functions -----------------
 gamma_params <- function(mean, cv=0.15) {
   shape <- 1 / (cv^2)
@@ -285,3 +292,7 @@ sample_list <- function(x, cv) {
     x
   }
 }
+
+}
+
+rm(simple_cea_flag)
