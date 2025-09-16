@@ -48,7 +48,8 @@ parse_args <- function(args) {
 }
 
 ### plotting theme --------------------
-standard_theme <- theme( # for publ plots
+l_plot=list()
+l_plot$standard_theme <- theme( # for publ plots
                         plot.title=element_text(hjust=0.5,size=22),
                         axis.text.x=element_text(size=15,angle=90,vjust=1/2),
                         axis.text.y=element_text(size=15),
@@ -112,7 +113,7 @@ rbeta_cv <- function(mean, cv=0.15) {
 #   remaining_life_yrs=rgamma_cv(40, cv),
 #   secondary_TB_ratio=rbeta_cv(0.2, cv),
 #   attrit_rate_screening=rbeta_cv(0.1, cv),
-#   LTBI_treat_uptake=rbeta_cv(0.45, cv),
+#   TPT_uptake=rbeta_cv(0.45, cv),
 #   LTBI_treat_compl=rbeta_cv(0.75, cv),
 #   LTBI_treat_effic=rbeta_cv(0.67, cv),
 #   LTBI_treatm_dur=rgamma_cv(0.5, cv),
@@ -134,9 +135,11 @@ fcn_cea_calc_l_par <- function(list_par,test_names=c("IGRA", "CTb")) {
   calc_test_values <- function(test_name) {
     prop_posit <- prevalence*test_perf$sensit[[test_name]] + 
                   (1-prevalence)*(1-test_perf$specif[[test_name]])
-    test_cost <- cost[[paste0(test_name,"_unitcost")]] + cost$appointm_1st +
-                 (1-attrit_rate_screening)*(prop_posit*cost$appointm_2nd$pos[[test_name]] +
-                                      (1-prop_posit)*cost$appointm_2nd$neg[[test_name]])
+    test_cost <- cost[[paste0(test_name,"_unitcost")]] + 
+                 cost$appointm_1st + # first appointment
+                 return_rate_2nd_app[[test_name]]*( 
+                        prop_posit*cost$appointm_2nd$pos[[test_name]] +
+                        (1-prop_posit)*cost$appointm_2nd$neg[[test_name]] )
     list(prop_posit=prop_posit,test_cost=test_cost)
   }
   
@@ -161,12 +164,12 @@ fcn_cea_calc_l_par <- function(list_par,test_names=c("IGRA", "CTb")) {
   
   # prop offered LTBI treatment
   prop_LTBI_treatm <- lapply(test_names, function(t) {
-    (1-attrit_rate_screening)*prop_posit_test[[t]]*LTBI_treat_uptake
+    return_rate_2nd_app[[t]]*prop_posit_test[[t]]*TPT_uptake
   }) %>% setNames(test_names)
   
   # treatment cost
   LTBI_treatm_cost_eff <- lapply(test_names, function(t) {
-    prop_LTBI_treatm[[t]]*LTBI_treat_uptake*LTBI_treatm_cost
+    prop_LTBI_treatm[[t]]*TPT_uptake*LTBI_treatm_cost
   }) %>% setNames(test_names)
   
   # QALY scalars
