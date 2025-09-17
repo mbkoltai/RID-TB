@@ -24,8 +24,8 @@ l_par <- list(
   remaining_life_yrs=50, # 50
   secondary_TB_ratio=0.2,
   TPT_uptake=0.5,
-  LTBI_treat_compl=0.75,
-  LTBI_treat_effic=0.67,
+  LTBI_treat_compl=0.7,
+  LTBI_treat_effic=0.7,
   LTBI_treatm_dur=1/2,
   LTBI_treatm_cost=200, # 6m treatx ~£400
   active_TB_treatm_cost=1600,
@@ -182,10 +182,168 @@ if (F) {
   ggsave("output/CTb_unitprice_totalcost_equiv_by_preval.png", width=33,height=22,units="cm")
 }
 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+# scan in:
+# unit price, 2nd appointm return for CTb (fixed for IGRA at 90%)
+# 
+
+list_cea_parscan <- with(list(
+  "param_grid"=expand.grid(
+        return_rate_CTb_2nd=seq(0.8,1,length.out=5),
+        prevalence=seq(0.88/100,0.96/100,length.out=5),
+        TPT_uptake=seq(0.6,1,length.out=5),
+        CTb_unit_price=seq.default(2,16,2))
+           ), {
+
+list_cea_parscan <- vector("list",nrow(param_grid))  # or length=number of iterations
+
+for (k_par in 1:length(list_cea_parscan)) { # 
+  # calc
+  list_cea_parscan[[k_par]] <- with(list(
+    "l_param"=l_par ), {
+      
+      l_param$return_rate_2nd_app$CTb <- param_grid$return_rate_CTb_2nd[k_par]
+      l_param$prevalence <- param_grid$prevalence[k_par]
+      # unit price of CTb 
+      l_param$cost$CTb_unitcost <- param_grid$CTb_unit_price[k_par]
+      l_param$TPT_uptake <- param_grid$TPT_uptake[k_par]
+      
+      # CEA calc
+      fcn_cea_calc_l_par(list_par=l_param) %>%
+        bind_rows() %>% 
+        mutate(k_it=k_par) 
+    } )
+  
+  if (k_par %% 20==0) {print(paste0(k_par,"/",length(list_cea_parscan)))}
+} 
+
+list_cea_parscan <- left_join(
+  list_cea_parscan %>% bind_rows(),
+  param_grid %>% rownames_to_column(var="k_it") %>% 
+    mutate(k_it=as.numeric(k_it))  
+) %>% # select(!diff_CTb_IGRA) %>%
+  relocate(k_it,.before=term) %>% 
+  relocate(c(IGRA,CTb),.after=last_col()) 
+
+return(list_cea_parscan)
+  }
+)
+
+### ### ### ### ### ### ### ### ### 
+# PLOT
+
+with(list(df_plot=list_cea_parscan %>% 
+  filter(term %in% "incr_cost_per_QALY") %>%
+  # pivot_longer(c(IGRA,CTb),names_to="test_type",values_to="ICER")
+  mutate(increm_ICER=CTb-IGRA,
+         return_rate_CTb_2nd=return_rate_CTb_2nd*100,
+         prevalence=prevalence*100,
+         TPT_uptake=TPT_uptake*100 ) ), {
+  
+    df_plot_processed <- df_plot %>%
+    mutate(CTb_range=case_when(
+               CTb < 2e4 ~ "< £20k",
+               CTb >= 2e4 & CTb < 3e4 ~ "£20–30k",
+               T ~ NA_character_ ),
+          prev_str=paste0("prev. ",prevalence,"%"),
+          TPT_uptake_str=paste0("TPT ",TPT_uptake,"%"),
+          TPT_uptake_str=factor(TPT_uptake_str,levels=unique(TPT_uptake_str))  )  
+
+    caption_str <- with(l_par, paste0("TPT completion: ",100*LTBI_treat_compl,
+      "%, TPT efficacy: ",100*LTBI_treat_effic,
+      "%\nTPT cost: £", LTBI_treatm_cost,
+       ", active TB treatx cost: £",active_TB_treatm_cost) )
+df_plot_processed %>%
+ggplot(aes(x=CTb_unit_price, y=return_rate_CTb_2nd, fill=increm_ICER/1e3)) + 
+  facet_grid(prev_str~TPT_uptake_str) + 
+  geom_tile(color="black") +
+  scale_fill_gradient2(low="blue",mid="white",high="red",midpoint=0,
+                       breaks=pretty(df_plot$increm_ICER / 1e3, n=7)) +
+  # display ICER if lower for CTb
+  geom_text(data=~subset(.,increm_ICER<0),aes(label=round(CTb/1e3,1)),color="blue",size=2.8) +
+  # green frame if cost effective
+  geom_tile(data=~subset(.,!is.na(CTb_range)),aes(color=CTb_range), linewidth=2/3, fill=NA) +
+  scale_color_manual(values=c("< £20k"="green","£20–30k"="darkgreen"),name="CTb ICER") +
+  labs(x="CTb unit price", 
+       y="% return to 2nd appointment (90% for IGRA)", fill="ΔICER (£k)",
+       title="→ accept TPT % | ↓ prevalence % ", caption = caption_str) +
+  scale_x_continuous(breaks=unique(list_cea_parscan$CTb_unit_price),expand=expansion(0.01/2)) +
+  scale_y_continuous(expand=expansion(0.01/2)) +
+  theme_bw() + l_plot$standard_theme + 
+  theme(legend.box.background=element_rect(color="black",fill=NA),
+        legend.text=element_text(size=13), 
+        strip.text=element_text(size=18)) + # legend.position="top",
+  guides(fill=guide_colorbar(barwidth=2,barheight=10))
+         }
+)
+
+# save
+if (F) {
+  ggsave("output/ICER_heatmap_unitprice_TPTacc_preval_returnrate.png",
+    width=38,height=26,units="cm")
+}
+
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+# plot just one panel
+
+with(list(df_plot=list_cea_parscan %>% 
+  filter(term %in% "incr_cost_per_QALY") %>%
+  # pivot_longer(c(IGRA,CTb),names_to="test_type",values_to="ICER")
+  mutate(increm_ICER=CTb-IGRA,
+         return_rate_CTb_2nd=return_rate_CTb_2nd*100,
+         prevalence=prevalence*100,
+         TPT_uptake=TPT_uptake*100 ) ), {
+  
+    df_plot_processed <- df_plot %>%
+    mutate(CTb_range=case_when(
+               CTb < 2e4 ~ "<£20k",
+               CTb >= 2e4 & CTb < 3e4 ~ "£20–30k",
+               T ~ NA_character_ ),
+          prev_str=paste0("prev. ",prevalence,"%"),
+          TPT_uptake_str=paste0("TPT ",TPT_uptake,"%"),
+          TPT_uptake_str=factor(TPT_uptake_str,levels=unique(TPT_uptake_str))  ) %>%
+      filter(near(prevalence, 0.92) & near(TPT_uptake,80) )
+    # print(df_plot_processed)
+    
+    caption_str <- with(l_par, paste0("TPT completion: ",100*LTBI_treat_compl,
+      "%, TPT efficacy: ",100*LTBI_treat_effic,
+      "%\nTPT cost: £", LTBI_treatm_cost,
+       ", active TB treatx cost: £",active_TB_treatm_cost) )
+df_plot_processed %>%
+ggplot(aes(x=CTb_unit_price, y=return_rate_CTb_2nd, fill=increm_ICER/1e3)) + 
+  geom_tile(color="black") +
+  scale_fill_gradient2(low="blue",mid="white",high="red",midpoint=0,
+                       breaks=pretty(df_plot$increm_ICER/1e3,n=7)) +
+  # display ICER if lower for CTb
+  geom_text(data=~subset(.,increm_ICER<0),
+    aes(label=paste0("£",round(CTb/1e3,1),"k") ),color="blue",size=7) +
+  # green frame if cost effective
+  geom_tile(data=~subset(.,!is.na(CTb_range)),aes(color=CTb_range), linewidth=1, fill=NA) +
+  scale_color_manual(values=c("< £20k"="green","£20–30k"="darkgreen"),name="CTb ICER") +
+  labs(x="CTb unit price", 
+       y="% return to 2nd appointment (90% for IGRA)", fill="ΔICER (£k)",
+       title="incremental ICER at prevalence=0.92%, TPT uptake 80%", caption=caption_str) +
+  scale_x_continuous(breaks=unique(list_cea_parscan$CTb_unit_price),expand=expansion(0.01/2)) +
+  scale_y_continuous(expand=expansion(0.01/2)) +
+  theme_bw() + l_plot$standard_theme + 
+  theme(legend.box.background=element_rect(color="black",fill=NA),
+        legend.text=element_text(size=13), plot.caption=element_text(size=14),
+        strip.text=element_text(size=18)) + # legend.position="top",
+  guides(fill=guide_colorbar(barwidth=2,barheight=10))
+         }
+)
+
+# save
+if (F) {
+  ggsave("output/ICER_heatmap_unitprice_TPTacc_sel.png",
+    width=38,height=26,units="cm")
+}
+
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-# Create all permutations along multiple dims: unit cost, treatm uptake, prevalence
+# Create permutations along dims: (return rate) x prevalence
+# and calculate EQUIV PRICE at each sampling point
 
 param_grid <- with(list(
           # cost_vals=seq(8.5,9.5,length.out=21),
@@ -214,7 +372,7 @@ for (k_par in 1:length(list_cea_parscan)) {
       p_test2_pos_qft=cost$appointm_2nd$pos$IGRA
       p_test2_pos_ctb=cost$appointm_2nd$pos$CTb
       p_test2_neg_ctb=cost$appointm_2nd$neg$CTb 
-      total_treatm_cost = TPT_uptake*LTBI_treatm_cost*LTBI_treat_compl
+      total_treatm_cost=TPT_uptake*LTBI_treatm_cost*LTBI_treat_compl
       # positivity
       r_pos <- preval*sensit+(1-preval)*(1-specif)
       # equivalence price
@@ -299,18 +457,18 @@ intersection %>%
   # scale_fill_gradient(low="white",high="darkgrey") +
   scale_fill_gradient2(low="blue",mid="white",high="red",midpoint=0) +
   scale_x_continuous(breaks=unique(intersection$return_rate_CTb_2nd),expand=expansion(0.01/2)) +
-  scale_y_continuous(breaks = unique(intersection$prevalence),expand=expansion(0.01/2)) + 
-  geom_segment(  data = bind_rows(
-    afford_frontier_edges %>% mutate(group = "afford", col = "darkgreen"),
-    CTb_superior_frontier %>% mutate(group = "CTb", col = "green")  ),
-    aes(x = x_left, xend = x_right, y = y_bottom, yend = y_bottom, color = col),
-    linewidth = 1.2,inherit.aes = F) +
-  geom_segment(  data = bind_rows(
-    afford_frontier_edges %>% mutate(group = "afford", col = "darkgreen"),
-    CTb_superior_frontier %>% mutate(group = "CTb", col = "green")  ),
-    aes(x = x_left, xend = x_left, y = y_bottom, yend = y_top, color = col),
-    linewidth = 1.2, inherit.aes =F ) +
-  scale_color_manual(values = c("darkgreen"="darkgreen","green"="green")) +
+  scale_y_continuous(breaks=unique(intersection$prevalence),expand=expansion(0.01/2)) + 
+  geom_segment(  data=bind_rows(
+    afford_frontier_edges %>% mutate(group="afford", col="darkgreen"),
+    CTb_superior_frontier %>% mutate(group="CTb", col="green")  ),
+    aes(x=x_left, xend=x_right, y=y_bottom, yend=y_bottom, color=col),
+    linewidth=1.2,inherit.aes=F) +
+  geom_segment(  data=bind_rows(
+    afford_frontier_edges %>% mutate(group="afford", col="darkgreen"),
+    CTb_superior_frontier %>% mutate(group="CTb", col="green")  ),
+    aes(x=x_left, xend=x_left, y=y_bottom, yend=y_top, color=col),
+    linewidth=1.2, inherit.aes =F ) +
+  scale_color_manual(values=c("darkgreen"="darkgreen","green"="green")) +
   labs(x="% return to 2nd appointment (90% for IGRA)", 
        y="% prevalence", fill="ΔICER (£k)",
        title="ICER ~ prevalence & % return for 2nd appointm. at equivalence price") +
@@ -344,11 +502,11 @@ left_join(
     filter(diff %in% min(abs(diff))) %>% 
     ungroup() %>%
     filter(prevalence>=0.85/100) %>%
-    # pivot_longer(c(IGRA,CTb),names_to="test_type",values_to = "ICER") %>%
-  ggplot(aes(x=100*prevalence,y=CTb/1e3)) + # ,group = test_type,color=test_type
+    # pivot_longer(c(IGRA,CTb),names_to="test_type",values_to="ICER") %>%
+  ggplot(aes(x=100*prevalence,y=CTb/1e3)) + # ,group=test_type,color=test_type
     # facet_wrap(~prevalence) + 
     geom_line() + geom_point() +
-    geom_hline(yintercept = 20,linewidth=1/2,color="red") +
+    geom_hline(yintercept=20,linewidth=1/2,color="red") +
     scale_y_continuous(breaks=seq.default(10,120,10)) +
     xlab("% prevalance") + ylab("ICER (thousand £)") + 
     ggtitle(paste0("treatment uptake=",l_par$TPT_uptake*100,"%, ",
@@ -358,98 +516,4 @@ left_join(
 # save
 if (F) {
   ggsave("output/ICER_at_equiv_price_preval.png", width=33,height=22,units="cm")
-}
-
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-# scan in:
-# unit price, 2nd appointm return for CTb (fixed for IGRA at 90%)
-# 
-
-list_cea_parscan <- with(list(
-  "param_grid"=expand.grid(
-        return_rate_CTb_2nd=seq(0.8,1,length.out=5),
-        prevalence=seq(0.82/100,0.98/100,length.out=5),
-        TPT_uptake=seq(0.6,1,length.out=5),
-        CTb_unit_price=seq.default(2,16,2))
-           ), {
-
-list_cea_parscan <- vector("list",nrow(param_grid))  # or length=number of iterations
-
-for (k_par in 1:length(list_cea_parscan)) { # 
-  # calc
-  list_cea_parscan[[k_par]] <- with(list(
-    "l_param"=l_par ), {
-      
-      l_param$return_rate_2nd_app$CTb <- param_grid$return_rate_CTb_2nd[k_par]
-      l_param$prevalence <- param_grid$prevalence[k_par]
-      # unit price of CTb 
-      l_param$cost$CTb_unitcost <- param_grid$CTb_unit_price[k_par]
-      l_param$TPT_uptake <- param_grid$TPT_uptake[k_par]
-      
-      
-      
-      # CEA calc
-      fcn_cea_calc_l_par(list_par=l_param) %>%
-        bind_rows() %>% 
-        mutate(k_it=k_par) 
-    } )
-  
-  if (k_par %% 20==0) {print(paste0(k_par,"/",length(list_cea_parscan)))}
-} 
-
-list_cea_parscan <- left_join(
-  list_cea_parscan %>% bind_rows(),
-  param_grid %>% rownames_to_column(var="k_it") %>% 
-    mutate(k_it=as.numeric(k_it))  
-) %>% # select(!diff_CTb_IGRA) %>%
-  relocate(k_it,.before = term) %>% 
-  relocate(c(IGRA,CTb),.after=last_col()) 
-
-return(list_cea_parscan)
-  }
-)
-
-# PLOT
-with(list(df_plot=list_cea_parscan %>% 
-  filter(term %in% "incr_cost_per_QALY") %>%
-  # pivot_longer(c(IGRA,CTb),names_to="test_type",values_to="ICER")
-  mutate(increm_ICER=CTb-IGRA,
-         return_rate_CTb_2nd=return_rate_CTb_2nd*100,
-         prevalence=prevalence*100,
-         TPT_uptake=TPT_uptake*100) ), {
-  df_plot %>%
-    mutate(CTb_range = case_when(
-               CTb < 2e4 ~ "< £20k",
-               CTb >= 2e4 & CTb < 3e4 ~ "£20–30k",
-               T ~ NA_character_ ))  %>% 
-ggplot(aes(x=CTb_unit_price, y=return_rate_CTb_2nd, fill=increm_ICER/1e3)) + 
-  facet_grid(prevalence~TPT_uptake) + 
-  geom_tile(color="black") +
-  geom_text(data = ~subset(., increm_ICER < 0),aes(label=round(CTb/1e3,1)),color="blue",size=2.5) +
-  # scale_color_manual(values = c("TRUE"="blue", "FALSE" = "black")) +
-  scale_fill_gradient2(low="blue",mid="white",high="red",midpoint=0,
-                       breaks=pretty(df_plot$increm_ICER / 1e3, n = 7)) +
-  scale_x_continuous(breaks=unique(list_cea_parscan$CTb_unit_price),expand=expansion(0.01/2)) +
-  scale_y_continuous(expand=expansion(0.01/2)) +
-  # geom_tile(data = ~subset(.,CTb<2e4),color="green",linewidth=2/3,fill=NA) +
-  # geom_tile(data = ~subset(.,CTb>2e4 & CTb<3e4),color="darkgreen",linewidth=2/3,fill=NA) +
-  geom_tile(data = ~subset(., !is.na(CTb_range)),
-               aes(color = CTb_range), linewidth = 2/3, fill = NA) +
-  scale_color_manual(values = c("< £20k"="green","£20–30k"="darkgreen"),
-               name = "CTb ICER") +
-  labs(x="CTb unit price", 
-       y="% return to 2nd appointment (90% for IGRA)", fill="ΔICER (£k)",
-       title="→ accept TPT % | ↓ prevalence % ") +
-  theme_bw() + l_plot$standard_theme + 
-  theme(legend.box.background=element_rect(color="black",fill=NA),
-        legend.text=element_text(size=13)) + # legend.position="top",
-  guides(fill=guide_colorbar(barwidth=2,barheight=10))
-         }
-)
-
-# save
-# save
-if (F) {
-  ggsave("output/ICER_heatmap_unitprice_TPTacc_preval_returnrate.png", width=33,height=22,units="cm")
 }
