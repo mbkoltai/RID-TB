@@ -1,6 +1,6 @@
 ### libraries --------------
 l_packs <- list()
-l_packs$packages <- c("tidyverse", "tools","tictoc"
+l_packs$packages <- c("tidyverse", "tools","tictoc", "cowplot"
                       # "zoo", 
                       # "deSolve", "nleqslv", "rootSolve",
                       # "matlib", "Matrix", "limSolve",
