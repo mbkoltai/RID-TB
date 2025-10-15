@@ -225,24 +225,27 @@ with(list(), {
         # qaly gain, net cost saving
         `Incremental cost`/n_ppl_sim < incr_cost_thr & 
           `Incremental QALY`/n_ppl_sim > qaly_thr ~ names(fill_cols)[7] ),
-      unit_price_lab=factor(paste0("£",c_ctb),levels = paste0("£",unique(all_data$c_ctb)))
+      unit_price_lab=factor(paste0("£",c_ctb),
+              levels=paste0("£",unique(all_results_single_incremental_case$c_ctb)))
       ) %>%
   group_by(label_text) %>%
   mutate(
     row_id=row_number(),
     label_flag = (label_text %in% names(fill_cols)[c(4:7)]) & 
-                (start_num %% n_disp_row==0) & (test_2nd %% n_disp_row == 0) & 
+                (round(start_num) %% n_disp_row==0) & (round(test_2nd) %% n_disp_row == 0) & 
                 test_2nd<axes_lim[2]-1 & start_num<axes_lim[2]-1  ) %>% 
   ungroup() %>%
   mutate(
     ICER_k=ifelse(abs(ICER/1e3)>100,round(ICER/1e3),round(ICER/1e3,1)),
-    ICER_label=ifelse(label_flag & ICER>=0,paste0(as.character(ICER_k),"k"),""),
-    QALY_label=case_when(label_flag ~ as.character(signif(`Incremental QALY`,2)),
-                           # `Incremental QALY`/n_ppl_sim > qaly_thr & 
-                         T ~ ""),
-    NMB_label=case_when( inb>=0 & label_flag ~
-                           paste0("£",round(inb/1e3),"k"), T ~ "")   ) %>%
+    ICER_label=ifelse(label_flag & ICER>=0 & `Incremental QALY`>qaly_thr,
+            paste0(as.character(ICER_k),"k"),""),
+    QALY_label=case_when(label_flag ~ as.character(signif(`Incremental QALY`,2)), T ~ ""),
+    NMB_label=case_when( inb>=0 & label_flag ~ paste0("£",round(inb/1e3),"k"), T ~ ""),
+    increm_cost_label=case_when( label_flag ~
+                           paste0(round(`Incremental cost`/1e3),"k"), T ~ "")
+    ) %>%
     filter(c_ctb %in% seq.default(8,20,4))
+  # # `Incremental QALY`/n_ppl_sim > qaly_thr & 
   
   levels(all_data$label_text) <- names(fill_cols)
 
@@ -253,8 +256,10 @@ with(list(), {
   
 # PLOT
 p <- all_data %>%
-  pivot_longer(c(ICER_label,QALY_label,NMB_label),names_to="sel_var_name",values_to="sel_var_lab") %>%
-  mutate(sel_var_name=gsub("_label","",sel_var_name)) %>%
+  pivot_longer(c(increm_cost_label,QALY_label,ICER_label),
+    names_to="sel_var_name",values_to="sel_var_lab") %>%
+  mutate(sel_var_name=factor(gsub("_label","",sel_var_name),
+                      levels=c("increm_cost","QALY","ICER"))) %>%
 ggplot(aes(x=test_2nd,y=start_num)) +
   facet_grid(sel_var_name~unit_price_lab,scale="free_y") +
   geom_tile(aes(fill=label_text), alpha=1/2, linewidth=0.1,color="white") + # , color="white", linewidth=0.3
@@ -279,9 +284,9 @@ ggplot(aes(x=test_2nd,y=start_num)) +
 print(p)
 
 # SAVE
-if (F) {
+if (T) {
   "output/juan_cea_model/results_2025_10_10_fixed_QFT/test2return_treatm_acc_plane_ALLVAR.png" %>%
-  ggsave(width=38,height=22,units="cm")
+  ggsave(width=38,height=25,units="cm")
 }
 
 } )
