@@ -230,35 +230,39 @@ local({
              `Incremental cost`/n_ppl_sim < incr_cost_thr & 
                `Incremental QALY`/n_ppl_sim > qaly_thr ~ names(fill_cols)[7] ) ) %>%
     group_by(label_text) %>%
-    mutate( row_id=row_number(),
-            label_flag = (label_text %in% names(fill_cols)[c(4:7)]) & 
+    mutate(row_id=row_number(),
+           label_flag = (label_text %in% names(fill_cols)[c(4:7)]) & 
               (round(start_num) %% n_disp_row==0) & (round(test_2nd) %% n_disp_row == 0) & 
-              test_2nd<axes_lim[2] & start_num<axes_lim[2]  ) %>% 
+              test_2nd<axes_lim[2] & start_num<axes_lim[2]  ) %>%
+    group_by(start_num) %>%
+    mutate(label_min_qaly=min(`Incremental QALY`[`Incremental QALY`>0]),
+            label_min_qaly=`Incremental QALY`==label_min_qaly & 
+              (round(start_num) %% n_disp_row == 0) & label_text %in% names(fill_cols)[2:4],
+            label_min_qaly_ind=min(test_2nd[label_min_qaly]),
+            label_flag_min_ind=min(test_2nd[label_flag])    ) %>%
     ungroup() %>%
-    mutate(ICER_k=ifelse(abs(ICER/1e3)>10,round(ICER/1e3),round(ICER/1e3,1)),
-           ICER_label=ifelse(label_flag & `Incremental QALY`>qaly_thr, paste0(as.character(ICER_k),"k"),""),
-           ICER_label=ifelse(label_flag & ICER<0 & `Incremental QALY`>qaly_thr,"<0",ICER_label),
-           QALY_label=ifelse(label_flag & `Incremental QALY`>0, as.character(signif(`Incremental QALY`,2)),""),
+    mutate(sparse_flag=(test_2nd == label_flag_min_ind) & abs(test_2nd-label_min_qaly_ind)<5,
+      # label_flag=ifelse(sparse_flag,F,label_flag),
+      ICER_k=ifelse(abs(ICER/1e3)>10,round(ICER/1e3),round(ICER/1e3,1)),
+           ICER_label=ifelse((label_flag & !sparse_flag) | label_min_qaly, paste0(as.character(ICER_k),"k"),""),
+           ICER_label=ifelse( ((label_flag & !sparse_flag) | label_min_qaly) & ICER<0,"<0",ICER_label),
+             # label_flag & ICER<0 & `Incremental QALY`>qaly_thr,"<0",ICER_label),
+           QALY_label=ifelse( (label_flag & !sparse_flag) | label_min_qaly, # 
+             as.character(round(`Incremental QALY`,1)),""), #  & `Incremental QALY`>=0
            NMB_label=ifelse(label_flag, paste0(round(inb/1e3),"k"),""), # inb>=0 &   
-           increm_cost_label=ifelse( label_flag & `Incremental QALY`>0,
-                                     paste0(round(`Incremental cost`/1e3),"k"),""),
+           increm_cost_label=ifelse((label_flag & !sparse_flag) | label_min_qaly,
+             paste0(round(`Incremental cost`/1e3),"k"),""),  # & `Incremental QALY`>=0
            unit_price_lab=factor(paste0("unit price=£",c_ctb),
                      levels=paste0("unit price=£",unique(all_results_single_incremental_case$c_ctb))) ) %>%
     filter(c_ctb %in% seq.default(8,20,4))
-  
   levels(all_data$label_text) <- names(fill_cols)
-  
-  df_equiv_uptake <- all_data %>%
-    group_by(test_2nd) %>%
-    mutate(diff_from_equiv=abs(start_num*test_2nd/100-qft_uptake_pct)) %>%
-    filter(diff_from_equiv %in% min(diff_from_equiv) )
   
   # PLOT
   p <- all_data %>%
     filter((start_num >= axes_lim[1] & start_num <= axes_lim[2]) & 
              (test_2nd >= axes_lim[1] & test_2nd <= axes_lim[2]) ) %>%
-    pivot_longer(cols=all_of(all_sel_var_names), # c("increm_cost_label","QALY_label","ICER_label")
-                 names_to="sel_var_name",values_to="sel_var_lab") %>%
+    pivot_longer(cols=all_of(all_sel_var_names),
+                names_to="sel_var_name",values_to="sel_var_lab") %>%
     # rowwise() %>%
     mutate(text_highlight=case_when(
       (grepl("ICER",sel_var_name) & ICER>2e4) | 
@@ -286,21 +290,206 @@ local({
          caption=paste0(subtitle_str,"\n",caption_string)  ) +
     theme_bw() + l_plot$standard_theme +
     theme(plot.caption=element_text(size=12), # color="red",
-          axis.text.x=element_text(angle = 0), # legend.key.height=unit(1.5,"lines"),
-          legend.box.background = element_rect(color="black",size=0.3),
-          legend.text=element_text(size=16),
-          legend.position="top" ) # 
+          axis.text.x=element_text(angle=0), 
+          legend.key=element_rect(colour="black",size=0.2),
+          # legend.box.background=element_rect(color="black",linewidth=0.3),
+          legend.text=element_text(size=16), legend.position="top") +
+    guides(fill=guide_legend(nrow=1))
   print(p)
   
   # SAVE
-  if (T) {
-    "output/juan_cea_model/results_2025_10_10_fixed_QFT/test2return_treatm_acc_plane_ALLVAR.png" %>%
+  if (F) {
+    paste0("output/juan_cea_model/results_2025_10_10_fixed_QFT",
+           "test2return_treatm_acc_plane_ALLVAR.png") %>%
       ggsave(width=38,height=28,units="cm")
   }
   
 } )
 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+# PLOT DISCRETE heatmap of ICERs/cost. eff regions
+# panels: unit price
+# x: % return for 2nd test, y: % accept, fill: cost effectiveness
+# FOR SELECTED UNIT PRICE and METRICS (increm QALY, cost)
+
+local({
+  
+  all_sel_var_names <- paste0(c("NMB","increm_cost","QALY","ICER"),"_label")
+  
+  fill_cols <- c(
+    "QALY loss"="snow", # 1
+    "QALY same,\ncost higher"="red",  # 2
+    "QALY same,\ncost same"="black", # 3
+    "QALY same,\ncost lower"="lightblue", # 4
+    "QALY gain,\nICER>£20k"="pink",      # 5
+    "QALY gain,\nICER≤£20k"="steelblue", # 6
+    "QALY gain,\ncost saving"="lightgreen") # 7
+  
+  # strings, settings
+  qaly_thr <- 5e-5
+  incr_cost_thr <- 0.1
+  # title_str <- paste0(sel_var_string, ": C-Tb vs QFT")
+  subtitle_str <- paste0("━━ final uptake same as QFT (45%). ", # "\n",
+                         "● both return (67%) and treatment acceptance (67%) same as for QFT")
+  n_ppl_sim <- 1e4 # sel_treatm_acc_vals <- c(48,50,55,60,67,75)
+  # caption_string <- paste0("QALY gain/loss threshold=",qaly_thr,
+  #         ", increm. cost gain/loss threshold=£",incr_cost_thr," (per capita)")
+  qft_uptake_pct <- 45
+  # THRESHOLDS
+  wtp_val <- 2e4
+  n_disp_row <- 5
+  # axes breaks
+  axes_breaks <- seq.default(qft_uptake_pct-5,100,10)
+  axes_lim <- c(qft_uptake_pct-1,95)
+  
+  sel_unit_price <- 16
+  # create dataframe
+  all_data <- all_results_single_incremental_case %>%
+    mutate(start=start*100, test_2nd=test_2nd*100) %>%
+    group_by(start) %>%
+    mutate(start_num=start,start=paste0(start,"%"),
+           label_text=case_when(
+             # qaly loss
+             `Incremental QALY`/n_ppl_sim < -qaly_thr ~ names(fill_cols)[1], # -qaly_thr
+             # qaly same, cost higher
+             `Incremental cost`/n_ppl_sim > incr_cost_thr & 
+               abs(`Incremental QALY`/n_ppl_sim) < qaly_thr ~ names(fill_cols)[2],
+             # qaly same, cost same
+             abs(`Incremental cost`/n_ppl_sim) < incr_cost_thr &
+               abs(`Incremental QALY`/n_ppl_sim) < qaly_thr ~ names(fill_cols)[3],
+             # QALY SAME, cost lower
+             abs(`Incremental QALY`/n_ppl_sim) < qaly_thr &  #
+               `Incremental cost`/n_ppl_sim < -incr_cost_thr ~ names(fill_cols)[4],
+             # QALY gain, not cost eff
+             ICER > wtp_val & `Incremental cost`/n_ppl_sim > incr_cost_thr & 
+               `Incremental QALY`/n_ppl_sim > qaly_thr ~ names(fill_cols)[5],
+             # qaly gain, cost effective, positive cost
+             ICER > 0 & ICER <= wtp_val & `Incremental cost`/n_ppl_sim > incr_cost_thr & 
+               `Incremental QALY`/n_ppl_sim > qaly_thr ~ names(fill_cols)[6],
+             # qaly gain, net cost saving
+             `Incremental cost`/n_ppl_sim < incr_cost_thr & 
+               `Incremental QALY`/n_ppl_sim > qaly_thr ~ names(fill_cols)[7] ) ) %>%
+    group_by(label_text) %>%
+    mutate(row_id=row_number(),
+           label_flag = (label_text %in% names(fill_cols)[c(4:7)]) & 
+              (round(start_num) %% n_disp_row==0) & (round(test_2nd) %% n_disp_row == 0) & 
+              test_2nd<axes_lim[2] & start_num<axes_lim[2]  ) %>%
+    group_by(start_num) %>%
+    mutate(label_min_qaly=if (any(`Incremental QALY`>0)) {
+                min(`Incremental QALY`[`Incremental QALY` > 0])} else {NA},
+            label_min_qaly=`Incremental QALY`==label_min_qaly & 
+              (round(start_num) %% n_disp_row == 0) & label_text %in% names(fill_cols)[2:4],
+            label_min_qaly_ind=min(test_2nd[label_min_qaly]),
+            label_flag_min_ind=min(test_2nd[label_flag])    ) %>%
+    ungroup() %>%
+    mutate(sparse_flag=(test_2nd == label_flag_min_ind) & abs(test_2nd-label_min_qaly_ind)<3,
+      # label_flag=ifelse(sparse_flag,F,label_flag),
+      ICER_k=ifelse(abs(ICER/1e3)>10,round(ICER/1e3),round(ICER/1e3,1)),
+           ICER_label=ifelse((label_flag & !sparse_flag) | label_min_qaly, paste0(as.character(ICER_k),"k"),""),
+           ICER_label=ifelse( ((label_flag & !sparse_flag) | label_min_qaly) & ICER<0,"<0",ICER_label),
+             # label_flag & ICER<0 & `Incremental QALY`>qaly_thr,"<0",ICER_label),
+           QALY_label=ifelse( (label_flag & !sparse_flag) | label_min_qaly, # 
+             as.character(round(`Incremental QALY`,1)),""), #  & `Incremental QALY`>=0
+           NMB_label=ifelse((label_flag & !sparse_flag) | label_min_qaly, 
+                  paste0(round(inb/1e3),"k"),""), # inb>=0 &   
+           increm_cost_label=ifelse((label_flag & !sparse_flag) | label_min_qaly,
+             paste0(round(`Incremental cost`/1e3),"k"),""),  # & `Incremental QALY`>=0
+           unit_price_lab=factor(paste0("unit price=£",c_ctb),
+                     levels=paste0("unit price=£",unique(all_results_single_incremental_case$c_ctb))) ) %>%
+    filter(c_ctb %in% sel_unit_price)
+  
+  levels(all_data$label_text) <- names(fill_cols)
+  
+  # PLOT
+  p <- all_data %>%
+    filter((start_num >= axes_lim[1] & start_num <= axes_lim[2]) & 
+             (test_2nd >= axes_lim[1] & test_2nd <= axes_lim[2]) ) %>%
+    pivot_longer(cols=all_of(all_sel_var_names),
+                names_to="sel_var_name",values_to="sel_var_lab") %>%
+    mutate(text_highlight=case_when(
+      (grepl("ICER",sel_var_name) & ICER>2e4) | 
+        (grepl("QALY",sel_var_name) & `Incremental QALY`<0) |  
+        (grepl("NMB",sel_var_name) & inb<0)  ~ "red",
+      # | (grepl("cost",sel_var_name) & ICER>2e4)
+      (grepl("cost",sel_var_name) & `Incremental cost`<0) |
+        (grepl("ICER",sel_var_name) & ICER<0) ~ "blue", .default="black"),
+      sel_var_name=factor(gsub("_label","",sel_var_name),
+                          levels=gsub("_label","",all_sel_var_names) ) ) %>%
+    filter(grepl("QALY|increm",sel_var_name)) %>%
+    mutate(sel_var_name=gsub("QALY","incremental QALY ",gsub("increm_","incremental ",sel_var_name)),
+          sel_var_lab=gsub("QALY","incremental QALY ",gsub("increm_","incremental ",sel_var_lab) ) ) %>%
+ggplot(aes(x=test_2nd,y=start_num)) +
+    facet_wrap(~sel_var_name,nrow=1) +
+    geom_tile(aes(fill=label_text), alpha=1/2, linewidth=0.1) + # , color="white", linewidth=0.3
+    scale_fill_manual(values=fill_cols) +
+    stat_function(fun=function(x) qft_uptake_pct*100/x,alpha=2/3) + # ,color="blue"
+    # LABELS
+    geom_text(aes(label=sel_var_lab,color=I(text_highlight) ),show.legend=F) + 
+    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###  
+    # 1st start point
+    geom_point(x=0.5*100,y=0.9*100,shape=21,# stroke=2,
+               alpha=1/2,size=11,show.legend=F,inherit.aes=F) +
+    # arrow
+    annotate("segment",x=52,xend=68.5,y=90,yend=90,colour="blue",size=1,
+      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
+    geom_point(x=0.7*100,y=0.9*100,shape=21,alpha=1/2,size=11,
+               show.legend=F,inherit.aes=F,color="darkgreen") +
+    # arrow
+    annotate("segment",x=71.5,xend=83.5,y=90,yend=90,colour="blue",size=1,
+      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
+    geom_point(x=85,y=90,shape=21,alpha=1/2,size=11,
+               show.legend=F,inherit.aes=F,color="blue") +
+    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+    # 2nd start point
+    geom_point(x=0.9*100,y=0.5*100,shape=21, # fill="blue",
+               alpha=1/2,size=11,show.legend=F,inherit.aes=F) + # ,color="red"
+    # arrow
+    annotate("segment",x=90,xend=90,y=51.5,yend=53.5,colour="red",size=1,
+      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
+    geom_point(x=90,y=55,shape=21,alpha=1/2,size=11,
+               show.legend=F,inherit.aes=F,color="red") +
+    # # arrow
+    annotate("segment",x=90,xend=90,y=56.5,yend=68.5,colour="red",size=1,
+      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
+    geom_point(x=90,y=70,shape=21,alpha=1/2,size=11,
+               show.legend=F,inherit.aes=F,color="blue") +
+    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+    # DIAGONAL
+    # QFT uptake rate
+    geom_point(x=sqrt(0.45)*100,y=sqrt(0.45)*100,shape=21, # fill="blue",
+               alpha=1/2,size=5,show.legend=F,inherit.aes=F,
+               color="black",fill="darkgrey") +
+    annotate("segment",x=67.1,y=67.1,xend=69,yend=69,colour="black",size=1,
+        arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
+    geom_point(aes(x=70,y=70),shape=21,color="darkgreen",
+        alpha=0.6,size=11,inherit.aes=F)+
+    annotate("segment",x=71,y=71,xend=79,yend=79,colour="black",size=1,
+            arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
+    geom_point(aes(x=80,y=80),shape=21,color="blue",
+          alpha=0.6,size=11,inherit.aes=F) + # stroke=1.2,
+    ### AXES SETTINGS
+    scale_x_continuous(limits=axes_lim+1,breaks=axes_breaks,expand=expansion(0.01)) + # 
+    scale_y_continuous(limits=axes_lim+1,breaks=axes_breaks,expand=expansion(0.01)) + # limits=axes_lim,
+    labs(x="% return for 2nd C-Tb test",y="% accept treatment (if test +ve)",
+         fill="", caption=paste0("C-Tb unit price £",sel_unit_price)) + # 
+    theme_bw() + l_plot$standard_theme +
+    theme(plot.caption=element_text(size=12),
+          axis.text.x=element_text(angle=0),
+          legend.key=element_rect(colour="black",size=0.2),
+          legend.text=element_text(size=16),legend.position="top") +
+    guides(fill=guide_legend(nrow=1)) # 
+  print(p)
+  
+  # SAVE
+  if (F) {
+    paste0("output/juan_cea_model/results_2025_10_10_fixed_QFT/",
+    "test2return_treatm_acc_plane_ALLVAR_SEL_UNITPR.png") %>%
+      ggsave(width=32,height=20,units="cm")
+    }
+  
+} )
+
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
 # continuous heatmap
@@ -374,7 +563,8 @@ with(list(), {
                `Incremental cost`/n_ppl_sim < incr_cost_thr & 
                  `Incremental QALY`/n_ppl_sim > qaly_thr ~ names(fill_cols)[7] ),
              unit_price_lab=factor(paste0("unit price=£",c_ctb),
-                                   levels=paste0("unit price=£",unique(all_results_single_incremental_case$c_ctb)))
+                    levels=paste0("unit price=£",
+                      unique(all_results_single_incremental_case$c_ctb)))
       ) %>%
       group_by(label_text) %>%
       mutate(
@@ -450,7 +640,7 @@ with(list(), {
             legend.key.height=unit(3,"cm") 
       )
     # SAVE
-    if (T) {
+    if (F) {
       paste0("output/juan_cea_model/results_2025_10_10_fixed_QFT/test2return_treatm_acc_plane_cont_col_",
              sel_var_file,".png") %>% ggsave(width=38,height=22,units="cm") }
     print(p)
@@ -534,8 +724,10 @@ local( {
                # qaly gain, net cost saving
                `Incremental cost`/n_ppl_sim < incr_cost_thr & 
                  `Incremental QALY`/n_ppl_sim > qaly_thr ~ names(fill_cols)[7] ),
-             unit_price_lab=factor(paste0("unit price=£",c_ctb),
-                                   levels=paste0("unit price=£",unique(all_results_single_incremental_case$c_ctb)))  ) %>%
+             unit_price_lab=factor(
+               paste0("unit price=£",c_ctb),
+               levels=paste0("unit price=£",
+                  unique(all_results_single_incremental_case$c_ctb)))  ) %>%
       group_by(label_text) %>%
       mutate(
         row_id=row_number(),
@@ -584,11 +776,10 @@ local( {
       geom_tile(aes(fill=.data[[paste0(sel_var_file,"_val_show")]]), #   ICER_val_show
                 alpha=1/2, linewidth=0.1) + # ,color="grey" linewidth=0.3
       scale_fill_gradient2(name=sel_var_file,
-                           mid=0,low=if (grepl("ICER|increm",sel_var_file)) {"blue"} else {"red"},
-                           high=if (grepl("ICER|increm",sel_var_file)) {"red"} else {"blue"},
-                           guide=guide_colorbar(ticks=T,
-                                                frame.colour="black",ticks.colour="black" # ,barwidth=1 # ,barheight = 8
-                           )) +
+                    mid=0,low=if (grepl("ICER|increm",sel_var_file)) {"blue"} else {"red"},
+                    high=if (grepl("ICER|increm",sel_var_file)) {"red"} else {"blue"},
+                    guide=guide_colorbar(ticks=T,frame.colour="black",ticks.colour="black")) +
+       # barwidth=1 # ,barheight = 8
       stat_function(fun=function(x) qft_uptake_pct*100/x,alpha=2/3) + # ,color="blue"
       # LABELS
       geom_text(aes(label=.data[[sel_var]], color=I(text_highlight) ),show.legend=F) + 
@@ -653,8 +844,9 @@ local( {
   print(final_plot)
   
   # SAVE
-  if (T) {
-    "output/juan_cea_model/results_2025_10_10_fixed_QFT/test2return_treatm_acc_plane_cont_col_ALL_VARS.png" %>% 
+  if (F) {
+    paste0("output/juan_cea_model/results_2025_10_10_fixed_QFT/",
+    "test2return_treatm_acc_plane_cont_col_ALL_VARS.png") %>% 
       ggsave(width=38,height=28,units="cm") }
   
   print(p)
