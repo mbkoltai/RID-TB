@@ -10,7 +10,8 @@ library(ggnewscale)  # for multiple fill scales
 # C-Tb compared to QFT
 
 all_results_single_incremental_case <- read_csv(
-  "output/full_cea_model/results_2025_10_22_fixed_QFT/all_results_single_incremental_case.csv")
+  paste0("output/full_cea_model/results_2025_10_22_fixed_QFT/",
+        "all_results_single_incremental_case.csv") )
 
 # REL.SHIP btwn inb and ICER
 if (F) {
@@ -326,8 +327,8 @@ local({
     "QALY same,\ncost same"="black", # 3
     "QALY same,\ncost lower"="lightblue", # 4
     "QALY gain,\nICER>£20k"="red",      # 5
-    "QALY gain,\nICER≤£20k"="steelblue", # 6
-    "QALY gain,\ncost saving"="lightgreen") # 7
+    "QALY gain,\nICER≤£20k"="lightgreen", # 6
+    "QALY gain,\ncost saving"="steelblue") # 7
   
   # strings, settings
   qaly_pps_thr <- 5e-5
@@ -372,29 +373,34 @@ local({
     group_by(label_text) %>%
     mutate(row_id=row_number(),
            label_flag = (label_text %in% names(fill_cols)[c(4:7)]) & 
-              (round(start_num) %% n_disp_row==0) & (round(test_2nd) %% n_disp_row == 0) & 
-              test_2nd<axes_lim[2] & start_num<axes_lim[2]  ) %>%
+             (round(start_num) %% n_disp_row==0) & (round(test_2nd) %% n_disp_row == 0) & 
+             test_2nd<axes_lim[2] & start_num<axes_lim[2]  ) %>%
     group_by(start_num) %>%
     mutate(label_min_qaly=if (any(`Incremental QALY`>0)) {
-                min(`Incremental QALY`[`Incremental QALY` > 0])} else {NA},
-            label_min_qaly=`Incremental QALY`==label_min_qaly & 
-              (round(start_num) %% n_disp_row == 0) & label_text %in% names(fill_cols)[2:4],
-            label_min_qaly_ind=min(test_2nd[label_min_qaly]),
-            label_flag_min_ind=min(test_2nd[label_flag])    ) %>%
+      min(`Incremental QALY`[`Incremental QALY` > 0])} else {NA},
+      label_min_qaly=`Incremental QALY`==label_min_qaly & 
+        (round(start_num) %% n_disp_row == 0) & label_text %in% names(fill_cols)[2:4] & 
+        test_2nd<axes_lim[2] & start_num<axes_lim[2],
+      label_min_qaly_ind=if (any(!is.na(test_2nd[label_min_qaly]))) {
+        min(test_2nd[label_min_qaly], na.rm=TRUE)} else {NA_real_},
+      label_flag_min_ind=if (any(!is.na(test_2nd[label_flag]))) {
+        min(test_2nd[label_flag],na.rm=T)} else {NA_real_}
+    ) %>%
     ungroup() %>%
     mutate(sparse_flag=(test_2nd == label_flag_min_ind) & abs(test_2nd-label_min_qaly_ind)<3,
-      ICER_k=ifelse(abs(ICER/1e3)>10,round(ICER/1e3),round(ICER/1e3,1)),
-           ICER_label=ifelse((label_flag & !sparse_flag) | label_min_qaly, paste0(as.character(ICER_k),"k"),""),
-           ICER_label=ifelse( ((label_flag & !sparse_flag) | label_min_qaly) & ICER<0,"<0",ICER_label),
-             # label_flag & ICER<0 & `Incremental QALY`>qaly_pps_thr,"<0",ICER_label),
-           QALY_label=ifelse( (label_flag & !sparse_flag) | label_min_qaly, # 
-             as.character(round(`Incremental QALY`,1)),""), #  & `Incremental QALY`>=0
-           NMB_label=ifelse((label_flag & !sparse_flag) | label_min_qaly, 
-                  paste0(round(inb/1e3),"k"),""), # inb>=0 &   
-           increm_cost_label=ifelse((label_flag & !sparse_flag) | label_min_qaly,
-             paste0(round(`Incremental cost`/1e3),"k"),""),  # & `Incremental QALY`>=0
+           truth_crit=(label_flag & !sparse_flag) | label_min_qaly,
+           ICER_k=ifelse(abs(ICER/1e3)>10,round(ICER/1e3),round(ICER/1e3,1)),
+           ICER_label=ifelse(truth_crit, paste0(as.character(ICER_k),"k"),""),
+           ICER_label=ifelse( (truth_crit) & ICER<0,"<0",ICER_label),
+           # label_flag & ICER<0 & `Incremental QALY`>qaly_pps_thr,"<0",ICER_label),
+           QALY_label=ifelse( truth_crit, # 
+                              as.character(round(`Incremental QALY`,1)),""), #  & `Incremental QALY`>=0
+           NMB_label=ifelse(truth_crit, 
+                            paste0(round(inb/1e3),"k"),""), # inb>=0 &   
+           increm_cost_label=ifelse(truth_crit,
+                                    paste0(round(`Incremental cost`/1e3),"k"),""),  # & `Incremental QALY`>=0
            unit_price_lab=factor(paste0("unit price=£",c_ctb),
-                     levels=paste0("unit price=£",unique(.data$c_ctb))) ) %>%
+                                 levels=paste0("unit price=£",unique(.data$c_ctb))) ) %>%
     filter(c_ctb %in% sel_unit_price)
   
   levels(all_data$label_text) <- names(fill_cols)
@@ -404,70 +410,62 @@ local({
     filter((start_num >= axes_lim[1] & start_num <= axes_lim[2]) & 
              (test_2nd >= axes_lim[1] & test_2nd <= axes_lim[2]) ) %>%
     pivot_longer(cols=all_of(all_sel_var_names),
-                names_to="sel_var_name",values_to="sel_var_lab") %>%
+                 names_to="sel_var_name",values_to="sel_var_lab") %>%
     mutate(text_highlight=case_when(
       (grepl("ICER",sel_var_name) & ICER>2e4) | 
         (grepl("QALY",sel_var_name) & `Incremental QALY`<0) |  
         (grepl("NMB",sel_var_name) & inb<0)  ~ "red",
-      # | (grepl("cost",sel_var_name) & ICER>2e4)
       (grepl("cost",sel_var_name) & `Incremental cost`<0) |
         (grepl("ICER",sel_var_name) & ICER<0) ~ "blue", .default="black"),
       sel_var_name=factor(gsub("_label","",sel_var_name),
                           levels=gsub("_label","",all_sel_var_names) ) ) %>%
     filter(grepl("QALY|increm",sel_var_name)) %>%
     mutate(sel_var_name=gsub("QALY","incremental QALY ",gsub("increm_","incremental ",sel_var_name)),
-          sel_var_lab=gsub("QALY","incremental QALY ",gsub("increm_","incremental ",sel_var_lab) ) ) %>%
-ggplot(aes(x=test_2nd,y=start_num)) +
+           sel_var_lab=gsub("QALY","incremental QALY ",gsub("increm_","incremental ",sel_var_lab) ) ) %>%
+    ggplot(aes(x=test_2nd,y=start_num)) +
     facet_wrap(~sel_var_name,nrow=1) +
-    geom_tile(aes(fill=label_text), alpha=1/2, linewidth=0.1) + # , color="white", linewidth=0.3
+    geom_tile(aes(fill=label_text), alpha=1/2, linewidth=0.1) +
     scale_fill_manual(values=fill_cols) +
-    stat_function(fun=function(x) qft_uptake_pct*100/x,alpha=2/3) + # ,color="blue"
+    stat_function(fun=function(x) qft_uptake_pct*100/x,alpha=2/3) +
     # LABELS
     geom_text(aes(label=sel_var_lab,color=I(text_highlight) ),show.legend=F) + 
-    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###  
-    # 1st start point
-    geom_point(x=0.5*100,y=0.9*100,shape=21,# stroke=2,
-               alpha=1/2,size=11,show.legend=F,inherit.aes=F) +
-    # arrow (1/2 point)
-    annotate("segment",x=52,xend=58.5,y=90,yend=90,colour="blue",size=1,
-      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
-    geom_point(x=60,y=90,shape=21,alpha=1/2,size=11,
-               show.legend=F,inherit.aes=F,color="darkgreen") +
-    # arrow (1/3 point)
-    annotate("segment",x=61.5,xend=73.5,y=90,yend=90,colour="blue",size=1,
-      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
-    geom_point(x=75,y=90,shape=21,alpha=1/2,size=11,
-               show.legend=F,inherit.aes=F,color="blue") +
-    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-    # 2nd start point
-    geom_point(x=0.9*100,y=0.5*100,shape=21, # fill="blue",
-               alpha=1/2,size=11,show.legend=F,inherit.aes=F) + # ,color="red"
-    # arrow
-    annotate("segment",x=90,xend=90,y=51.5,yend=53.5,colour="red",size=1,
-      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
-    geom_point(x=90,y=55,shape=21,alpha=1/2,size=11,
-               show.legend=F,inherit.aes=F,color="red") +
-    # # arrow
-    annotate("segment",x=90,xend=90,y=56.5,yend=68.5,colour="red",size=1,
-      arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
-    geom_point(x=90,y=70,shape=21,alpha=1/2,size=11,
-               show.legend=F,inherit.aes=F,color="blue") +
     ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
     # DIAGONAL
-    # QFT uptake rate
-    geom_point(x=sqrt(0.45)*100,y=sqrt(0.45)*100,shape=21, # fill="blue",
-               alpha=1/2,size=5,show.legend=F,inherit.aes=F,
-               color="black",fill="darkgrey") +
-    annotate("segment",x=67.1,y=67.1,xend=68,yend=68,colour="black",size=1,
-        arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
-    # 3/2
-    geom_point(aes(x=68,y=68),shape=21,color="red",
-        alpha=0.6,size=7,inherit.aes=F)+
-    annotate("segment",x=68.5,y=68.5,xend=74.5,yend=74.5,colour="black",size=1,
-            arrow=arrow(length=unit(0.25,"cm"),type="closed")) +
-    # 3/3
-    geom_point(aes(x=75,y=75),shape=21,color="blue",
-          alpha=0.6,size=11,inherit.aes=F) + # stroke=1.2,
+    # 1/1
+    annotate("text",x=sqrt(0.45)*100-6,y=sqrt(0.45)*100,label="Scenario 1",size=5) +
+    annotate(geom="point",x=sqrt(0.45)*100,y=sqrt(0.45)*100,size=4,color="grey30") +
+    annotate("segment",x=67.1,y=67.1,xend=68,yend=68,size=1,
+             arrow=arrow(length=unit(0.25,"cm"))) +
+    # 1/2
+    annotate(geom="point",x=68,y=68,shape=21,color="red",alpha=0.6,size=7,stroke=2)+
+    annotate("segment",x=68.5,y=68.5,xend=74.5,yend=74.5,size=1,
+             arrow=arrow(length=unit(0.25,"cm"))) +
+    # 1/3
+    annotate(geom="point",x=75,y=75,shape=21,color="darkgreen",alpha=0.6,size=11,stroke=2) +
+    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+    # 2nd start point
+    annotate(geom="point",x=90,y=50,shape=21,alpha=1/2,size=11,stroke=2) +
+    annotate("text",x=90-7,y=50,label="Scenario 2",size=5) +
+    # arrow
+    annotate("segment",x=90,xend=90,y=51.5,yend=53.5,size=1, # 
+             arrow=arrow(length=unit(0.25,"cm"))) +
+    annotate(geom="point",x=90,y=55,shape=21,alpha=1/2,size=11,color="red",stroke=2) +
+    # 2/3
+    annotate("segment",x=90,xend=90,y=56.5,yend=68.5,size=1, # colour="red",
+             arrow=arrow(length=unit(0.25,"cm"))) +
+    annotate(geom="point",x=90,y=70,shape=21,alpha=1/2,size=11,color="darkgreen",stroke=2) +
+    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###  
+    # 3rd start point
+    annotate(geom="point",x=50,y=90,shape=21,alpha=1/2,size=11,stroke=2) +
+    annotate("text",x=50,y=90+3,label="Scenario 3",size=5) +
+    # arrow (3/2 point)
+    annotate("segment",x=52,xend=58.5,y=90,yend=90,size=1,
+             arrow=arrow(length=unit(0.25,"cm"))) +
+    annotate(geom="point",x=60,y=90,shape=21,alpha=1/2,size=11,color="blue",stroke=2) +
+    # arrow (3/3 point)
+    annotate("segment",x=61.5,xend=73.5,y=90,yend=90,size=1,
+             arrow=arrow(length=unit(0.25,"cm"))) +
+    annotate(geom="point",x=75,y=90,shape=21,alpha=1/2,size=11,color="darkgreen",stroke=2) +
     ### AXES SETTINGS
     scale_x_continuous(limits=axes_lim+1,breaks=axes_breaks,expand=expansion(0.01)) + # 
     scale_y_continuous(limits=axes_lim+1,breaks=axes_breaks,expand=expansion(0.01)) + # limits=axes_lim,
@@ -484,9 +482,9 @@ ggplot(aes(x=test_2nd,y=start_num)) +
   # SAVE
   if (F) {
     paste0("output/full_cea_model/results_2025_10_22_fixed_QFT/",
-    "test2return_treatm_acc_plane_ALLVAR_SEL_UNITPR.png") %>%
+           "test2return_treatm_acc_plane_ALLVAR_SEL_UNITPR.png") %>%
       ggsave(width=32,height=20,units="cm")
-    }
+  }
   
 } )
 
