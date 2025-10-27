@@ -1,7 +1,7 @@
 # full CEA evaluation
 simple_cea_flag=F
 source("functions/cea_functions.R")
-library(ggnewscale)  # for multiple fill scales
+# library(ggnewscale)  # for multiple fill scales
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
@@ -25,6 +25,81 @@ with(
 }
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### 
+# if both parameters (r_ret,r_acc) equal, then up to what 
+# unitprice of C-Tb it's cost saving
+# LINE PLOT
+
+local({
+  sel_pos <- c(5,10,20,40)
+  
+  p <- within(expand.grid(
+    r_ret_test2=(45:100)/100, # x=67.1,y=12.92,
+    r_pos=(5:40)/100), {
+    max_CTb_unitprice <- 25 - r_ret_test2*(19.2-6*r_pos) }) %>%
+        filter((r_pos*100) %in% sel_pos) %>%
+ggplot(aes(x=r_ret_test2*100,y=max_CTb_unitprice,
+          group=r_pos*100,color=factor(r_pos*100))) +
+    geom_line(linewidth=1) +
+    annotate(geom="point",x=67.1,y=12.92,size=4,alpha=2/3) +
+    annotate(geom = "text",x=67.1,y=13.35,label="£12.92",size=7) +
+    scale_color_manual(values = colorRampPalette(c("pink", "red"))(length(sel_pos))) +
+    scale_x_continuous(breaks=8:20*5) +
+    scale_y_continuous(limits=c(0,NA),breaks=0:10*2,expand=expansion(0.02)) +
+    labs(x="return rate (%)",y="maximum unit price for C-Tb (£)",
+        color="% LTBI positivity"  ) + # guides(color=guide_colorsteps(position="inside")) +
+    theme_bw() + l_plot$standard_theme +
+    theme(legend.position="top") # legend.position="inside",
+  print(p)
+  # save
+  if (T) {
+  paste0("output/full_cea_model/CTb_unitprice_ident_casc_pars.png") %>% 
+    ggsave(width=28,height=22,units="cm")
+  }
+})
+
+# HEATMAP of same (r_ret - positivity, color code is max CTb unit price)
+local({
+  df_plot <- within(expand.grid(
+  p_unit_CTb = 5:25,
+  r_ret_test2 = (45:100)/100,
+  r_pos = (10:40)/100), {
+  increm_cost <- (p_unit_CTb+r_ret_test2*(r_pos*50.9+(1-r_pos)*19.2)) -
+             (25+r_ret_test2*r_pos*37.7) }) %>%
+  group_by(p_unit_CTb) %>%
+  filter(any(increm_cost<=0)) %>%
+  group_by(r_pos,r_ret_test2) %>%
+  summarise(p_unit_max={val<-max(p_unit_CTb[increm_cost<=0],na.rm=T); ifelse(is.finite(val),val,NA)} )
+  n_disp=5
+
+# render plot
+p <- df_plot %>% 
+  filter((round(r_ret_test2*100) %% n_disp==0) & (round(r_pos*100) %% n_disp==0)) %>%
+  ggplot(aes(x=r_ret_test2*100, y=r_pos*100)) +
+  # geom_line() +
+  geom_tile(aes(fill=p_unit_max), color="white",linewidth=0.2) +  # white borders separate regions
+  geom_text(aes(label = round(p_unit_max, 1)), size=5) +               # show values nicely
+  scale_fill_gradient2(name = "C-Tb\nmaximum\nunit price",
+    low="blue",mid="white",high = "red",
+    guide=guide_colorbar(ticks=T,frame.colour="black",ticks.colour="black")) +
+  annotate(geom="point",x=67.1,y=20,color="blue",size=9,alpha=1/2) + # stroke=3,
+  labs(x="return rate (%) for 2nd appointment",y="positivity (%)") +
+  scale_x_continuous(breaks=seq.default(40,100,5),expand=expansion(0.01)) +
+  scale_y_continuous(breaks=seq.default(10,40,5),expand=expansion(0.01)) +
+  theme_bw() + 
+  theme(panel.grid=element_blank(),axis.text=element_text(size=10) ) +
+  l_plot$standard_theme
+
+if (T) {
+  paste0("output/full_cea_model/CTb_unitprice_ident_casc_pars_heatmap.png") %>% 
+    ggsave(width=28,height=22,units="cm")
+  }
+print(p)
+})
+
+
+
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###  
 # PLOT heatmap of ICERs/cost. eff regions
 # x: CTb cost, y: % return for 2nd test, fill: cost effectiveness
 
