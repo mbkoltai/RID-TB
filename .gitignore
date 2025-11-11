@@ -1,6 +1,9 @@
 # gitignore
+auxiliary_files/
 data/
 background/
 output/
 .Rproj.user
 .Rhistory
+explore_trial_data.R
+simple_cea.R
