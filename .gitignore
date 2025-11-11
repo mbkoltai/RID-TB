@@ -7,3 +7,4 @@ output/
 .Rhistory
 explore_trial_data.R
 simple_cea.R
+refresh_gitignore.sh
