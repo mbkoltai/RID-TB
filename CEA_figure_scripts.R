@@ -1,7 +1,6 @@
 # full CEA evaluation
 simple_cea_flag=F
 source("functions/cea_functions.R")
-# library(ggnewscale)  # for multiple fill scales
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
@@ -34,7 +33,7 @@ ggplot(aes(x=r_ret_test2*100,y=max_CTb_unitprice,
     theme(legend.position="top") # legend.position="inside",
   print(p)
   # save
-  if (T) {
+  if (F) {
   paste0("output/full_cea_model/CTb_unitprice_ident_casc_pars.png") %>% 
     ggsave(width=28,height=22,units="cm")
   }
@@ -165,7 +164,7 @@ p_all <- plot_grid(
 
 print(p_all)
 # SAVE
-  if (T) {
+  if (F) {
   file.path("output/full_cea_model", subfolder_name,
     "max_unitpriceheatmap_QALYgain_covar_params.png") %>% 
     ggsave(width=36,height=18,units="cm")
@@ -429,20 +428,20 @@ local({
         min(test_2nd[label_flag],na.rm=T)} else {NA_real_}
     ) %>%
     ungroup() %>%
-    mutate(sparse_flag=(test_2nd == label_flag_min_ind) & abs(test_2nd-label_min_qaly_ind)<3,
+    mutate(sparse_flag=(test_2nd == label_flag_min_ind) & 
+                          abs(test_2nd-label_min_qaly_ind)<3,
            truth_crit=(label_flag & !sparse_flag) | label_min_qaly,
            ICER_k=ifelse(abs(ICER/1e3)>10,round(ICER/1e3),round(ICER/1e3,1)),
            ICER_label=ifelse(truth_crit, paste0(as.character(ICER_k),"k"),""),
            ICER_label=ifelse( (truth_crit) & ICER<0,"<0",ICER_label),
-           # label_flag & ICER<0 & `Incremental QALY`>qaly_pps_thr,"<0",ICER_label),
            QALY_label=ifelse( truth_crit, # 
-                              as.character(round(`Incremental QALY`,1)),""), #  & `Incremental QALY`>=0
+                              as.character(round(`Incremental QALY`,1)),""), 
            NMB_label=ifelse(truth_crit, 
                             paste0(round(inb/1e3),"k"),""), # inb>=0 &   
            increm_cost_label=ifelse(truth_crit,
                 paste0(round(`Incremental cost`/1e3),"k"),""),  # & `Incremental QALY`>=0
            unit_price_lab=factor(paste0("unit price=£",c_ctb),
-                                 levels=paste0("unit price=£",unique(.data$c_ctb))) ) %>%
+                    levels=paste0("unit price=£",unique(.data$c_ctb))) ) %>%
     filter(c_ctb %in% sel_unit_price)
   
   levels(all_data$label_text) <- names(fill_cols)
@@ -462,8 +461,10 @@ local({
       sel_var_name=factor(gsub("_label","",sel_var_name),
                           levels=gsub("_label","",all_sel_var_names) ) ) %>%
     filter(grepl("QALY|increm",sel_var_name)) %>%
-    mutate(sel_var_name=gsub("QALY","incremental QALY ",gsub("increm_","incremental ",sel_var_name)),
-           sel_var_lab=gsub("QALY","incremental QALY ",gsub("increm_","incremental ",sel_var_lab) ) ) %>%
+    mutate(sel_var_name=gsub("QALY","incremental QALY ",
+              gsub("increm_","incremental ",sel_var_name)),
+           sel_var_lab=gsub("QALY","incremental QALY ",
+              gsub("increm_","incremental ",sel_var_lab) ) ) %>%
     ggplot(aes(x=test_2nd,y=start_num)) +
     facet_wrap(~sel_var_name,nrow=1) +
     geom_tile(aes(fill=label_text), alpha=1/2, linewidth=0.1) +
@@ -509,8 +510,10 @@ local({
              arrow=arrow(length=unit(0.25,"cm"))) +
     annotate(geom="point",x=75,y=90,shape=21,alpha=1/2,size=11,color="darkgreen",stroke=2) +
     ### AXES SETTINGS
-    scale_x_continuous(limits=axes_lim+1,breaks=axes_breaks,expand=expansion(0.01)) + # 
-    scale_y_continuous(limits=axes_lim+1,breaks=axes_breaks,expand=expansion(0.01)) + # limits=axes_lim,
+    scale_x_continuous(limits=axes_lim+1,breaks=axes_breaks,
+            expand=expansion(0.01)) + # 
+    scale_y_continuous(limits=axes_lim+1,breaks=axes_breaks,
+      expand=expansion(0.01)) + # limits=axes_lim,
     labs(x="% return for 2nd C-Tb test",y="% accept treatment (if test +ve)",
          fill="", caption=paste0("C-Tb unit price £",sel_unit_price)) + # 
     theme_bw() + l_plot$standard_theme +
@@ -560,10 +563,10 @@ local( {
     title_str <- paste0("C-Tb vs QFT: NMB (thousand £), incremental cost (thousand £)\n",
                         "incremental QALYs, ICER (thousand £)")
     subtitle_str <- paste0("━━ final uptake same as QFT (45%)  ", # "\n",
-                           "● both return (67%) and treatment acceptance (67%) same as for QFT")
+           "● both return (67%) and treatment acceptance (67%) same as for QFT")
     # "QFT treatment uptake=45%=(67% return rate) x (67% treatment acceptance)"
     caption_string <- paste0("QALY gain/loss threshold=",qaly_pps_thr,
-                             ", increm. cost gain/loss threshold=£",incr_cost_thr," (per capita)")
+           ", increm. cost gain/loss threshold=£",incr_cost_thr," (per capita)")
     n_ppl_sim <- 1e4
     qft_uptake_pct <- 45
     wtp_val <- 2e4
@@ -588,7 +591,7 @@ local( {
       mutate(start_num=start,start=paste0(start,"%"),
              label_text=case_when(
                # qaly loss
-               `Incremental QALY`/n_ppl_sim < -qaly_pps_thr ~ names(fill_cols)[1], # -qaly_pps_thr
+               `Incremental QALY`/n_ppl_sim < -qaly_pps_thr ~ names(fill_cols)[1],
                # qaly same, cost higher
                `Incremental cost`/n_ppl_sim > incr_cost_thr & 
                  abs(`Incremental QALY`/n_ppl_sim) < qaly_pps_thr ~ names(fill_cols)[2],
@@ -615,7 +618,8 @@ local( {
       mutate(
         row_id=row_number(),
         label_flag=label_text %in% names(fill_cols)[c(2:7)] & 
-          ((round(start_num)-1) %% n_disp_row==0) & ((round(test_2nd)-1) %% n_disp_row == 0) & 
+          ( (round(start_num)-1) %% n_disp_row==0) & 
+          ( (round(test_2nd)-1) %% n_disp_row == 0) & 
           test_2nd<axes_lim[2] & start_num<axes_lim[2]) %>% 
       ungroup() %>%
       mutate(
@@ -625,10 +629,11 @@ local( {
           `Incremental QALY`/n_ppl_sim>qaly_pps_thr,
         ICER_label=ifelse(ICER_lab_tr_val, paste0(as.character(ICER_k),"k"),""),
         ICER_label=ifelse(ICER<0 & ICER_lab_tr_val,"<0",ICER_label),
-        QALY_val_show=`Incremental QALY`, # `Incremental QALY`/n_ppl_sim > qaly_pps_thr & 
-        QALY_label=case_when(label_flag & QALY_val_show>=0 ~ as.character(signif(QALY_val_show,2)),T ~ ""),
+        QALY_val_show=`Incremental QALY`,
+        QALY_label=case_when(label_flag & QALY_val_show>=0 ~ 
+            as.character(signif(QALY_val_show,2)),T ~ ""),
         NMB_val_show=inb/1e3,
-        NMB_label=ifelse(label_flag,paste0(round(NMB_val_show),"k"),""), #  & start_num<92
+        NMB_label=ifelse(label_flag,paste0(round(NMB_val_show),"k"),""),
         cost_val_show=`Incremental cost`/1e3,
         cost_label=case_when( label_flag ~ paste0(round(cost_val_show),"k"), T ~ "")
       ) %>% filter(c_ctb %in% seq.default(10,22,4))
@@ -782,7 +787,7 @@ local({
     mutate(start_num=start,start=paste0(start,"%"),
       label_text=case_when(
         # qaly loss
-        `Incremental QALY`/n_ppl_sim < -qaly_pps_thr ~ names(fill_cols)[1], # -qaly_pps_thr
+        `Incremental QALY`/n_ppl_sim < -qaly_pps_thr ~ names(fill_cols)[1],
         # qaly same, cost higher
         `Incremental cost`/n_ppl_sim > incr_cost_thr & 
               abs(`Incremental QALY`/n_ppl_sim) < qaly_pps_thr ~ names(fill_cols)[2],
@@ -806,7 +811,8 @@ local({
   group_by(label_text) %>%
     mutate(row_id=row_number(),
            label_flag = (label_text %in% names(fill_cols)[c(4:7)]) & 
-              (round(start_num) %% n_disp_row==0) & (round(test_2nd) %% n_disp_row == 0) & 
+              (round(start_num) %% n_disp_row==0) & 
+              (round(test_2nd) %% n_disp_row == 0) & 
               test_2nd<axes_lim[2] & start_num<axes_lim[2]  ) %>%
     group_by(start_num) %>%
     mutate(label_min_qaly=min(`Incremental QALY`[`Incremental QALY`>0]),
@@ -816,11 +822,13 @@ local({
             label_min_qaly_ind=min(test_2nd[label_min_qaly]),
             label_flag_min_ind=min(test_2nd[label_flag])    ) %>%
     ungroup() %>%
-    mutate(sparse_flag=(test_2nd == label_flag_min_ind) & abs(test_2nd-label_min_qaly_ind)<5,
+    mutate(sparse_flag=(test_2nd == label_flag_min_ind) & 
+              abs(test_2nd-label_min_qaly_ind)<5,
       ICER_k=ifelse(abs(ICER/1e3)>10,round(ICER/1e3),round(ICER/1e3,1)),
            ICER_label=ifelse((label_flag & !sparse_flag) | label_min_qaly, 
                         paste0(as.character(ICER_k),"k"),""),
-           ICER_label=ifelse( ((label_flag & !sparse_flag) | label_min_qaly) & ICER<0,"<0",ICER_label),
+           ICER_label=ifelse( ((label_flag & !sparse_flag) | label_min_qaly) & 
+                          ICER<0,"<0",ICER_label),
            QALY_label=ifelse( (label_flag & !sparse_flag) | label_min_qaly, # 
              as.character(round(`Incremental QALY`,1)),""),
            NMB_label=ifelse(label_flag, paste0(round(inb/1e3),"k"),""),
@@ -875,4 +883,3 @@ print(p)
 
   } # end of for loop
 } )
-

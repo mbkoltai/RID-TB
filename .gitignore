@@ -5,6 +5,7 @@ background/
 output/
 .Rproj.user
 .Rhistory
-explore_trial_data.R
+dx_trial_data_explore.R
+treat_trial_data_explore.R
 simple_cea.R
 refresh_gitignore.sh
