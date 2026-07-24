@@ -270,7 +270,8 @@ if (F) {
              edge_cells=edge_cells & round(start) %% n_row_sel==0,
             edge_test2_ind=min(test_2nd[edge_cells]) ) %>%
       ungroup() %>%
-      filter( (round(start) %% n_row_sel == 0 & round(test_2nd) %% n_row_sel == 0) | edge_cells ) %>%
+      filter( (round(start) %% n_row_sel == 0 & 
+          round(test_2nd) %% n_row_sel == 0) | edge_cells ) %>%
       filter(edge_test2_ind+4 < test_2nd | edge_cells) %>%
     rename(NMB=inb) %>%
     pivot_longer(c(`Incremental QALY`,`Incremental cost`,ICER,NMB),
@@ -297,8 +298,9 @@ if (F) {
         names_to="sel_var_name",values_to="sel_var")
     
     # ln_col_name <- c("final uptake\nsame as QFT"="steelblue")
-    point_text_lab <- paste0("● both return and treatment acceptance rate same as for QFT","\n",
-                        "━ ━ ━ final uptake same as QFT")
+    point_text_lab <- paste0(
+      "● both return and treatment acceptance rate same as for QFT","\n",
+      "━ ━ ━ final uptake same as QFT")
     # subtitle_str <- "values displayed = QALY gain per 10 thousand people (grey area = QALY gain<1)"
     
   # render plot
@@ -326,7 +328,8 @@ if (F) {
     # geom_text(x=sqrt(0.45)*100-3,y=sqrt(0.45)*100-3,
     #           label=point_text_lab,size=5,color="blue") + 
     # unit prices
-    # geom_text(data=med_unit_price, aes(x=test2nd_val,y=start_val,label=c_ctb_lab),size=7,inherit.aes=F) +
+    # geom_text(data=med_unit_price, 
+    #   aes(x=test2nd_val,y=start_val,label=c_ctb_lab),size=7,inherit.aes=F) +
     # labels
     geom_text(data=sparse_labels,aes(label=label_sel_var),size=5) +
     scale_x_continuous(breaks=10:19*5,expand=expansion(0.02)) +
@@ -342,7 +345,8 @@ if (F) {
   
   if (F) {
     with(list(
-      filename=file.path("output/full_cea_model", subfolder_name,"costeff_unitprice_4vars.png")),
+      filename=file.path("output/full_cea_model",
+        subfolder_name,"costeff_unitprice_4vars.png")),
       ggsave(filename, width=38,height=22,units="cm")
       )
   }
@@ -368,15 +372,18 @@ with(list(), {
       ungroup() %>%
       mutate(first_entr=start %in% min(start),
              first_entr_str=ifelse(first_entr,"increm. cost,\nincrem. QALY:\n",""),
-             lab_str=paste0(first_entr_str, "£",round(`Incremental cost`/1e3),"k, ", # "increm cost, QALY: ",
+             lab_str=paste0(first_entr_str, "£",round(`Incremental cost`/1e3),
+             "k, ", # "increm cost, QALY: ",
                      round(`Incremental QALY`,1)   ) ) %>% # "increm. QALY:",
 ggplot(aes(x=start,y=c_ctb)) + # facet_wrap(~sel_var_name,scale="free_y") +
     geom_point(size=5,alpha=1/3) + # geom_line() + 
     # geom_point(x=67,y=18,aes(color=names(equiv_point_col)),size=5,alpha=1/2) +
     annotate("point",x=67,y=18,color=unname(equiv_point_col), size = 5, alpha = 0.5) +
-    # annotate("text",x=67,y=18+1/2,label=names(equiv_point_col), color = unname(equiv_point_col), vjust=0) +
+    # annotate("text",x=67,y=18+1/2,
+    # label=names(equiv_point_col), color = unname(equiv_point_col), vjust=0) +
     # scale_color_manual(name="",values = equiv_point_col) +
-    geom_text(aes(y=c_ctb+ifelse(round(start) %% 2==0,-(1/2+as.numeric(first_entr)*0.7),0.6),label=lab_str)) +
+    geom_text(aes(y=c_ctb+ifelse(round(start) %% 2==0,
+      -(1/2+as.numeric(first_entr)*0.7),0.6),label=lab_str)) +
     scale_y_continuous(limits =c(0,NA),breaks=0:10*2) + #  unique(.data$c_ctb)
     labs(x="% accepting treatment if 2nd test positive",
          y="maximum cost-saving unit price of C-Tb",
@@ -385,7 +392,8 @@ ggplot(aes(x=start,y=c_ctb)) + # facet_wrap(~sel_var_name,scale="free_y") +
     theme_bw() + l_plot$standard_theme + theme(
       plot.subtitle=element_text(color=equiv_point_col[1],size=15))
  if (F) {
-  ggsave(file.path("output/full_cea_model", subfolder_name,"afford_unitprice_lineplot.png"),
+  ggsave(file.path("output/full_cea_model",
+    subfolder_name,"afford_unitprice_lineplot.png"),
     width=38,height=22,units="cm")
   }
    p  
@@ -521,7 +529,8 @@ with(list(), {
   sel_var_string <- paste0("values displayed = ",ifelse(grepl("NMB",sel_var),
                       "net monetary benefit (£, per capita)",
                       gsub("_label","",sel_var)) )
-  sel_var_string <- paste0(sel_var_string, ifelse(grepl("QALY",sel_var_string)," gains (per capita)",""))
+  sel_var_string <- paste0(sel_var_string, 
+    ifelse(grepl("QALY",sel_var_string)," gains (per capita)",""))
   # QFT_equiv_string <- "treatment uptake\n same as QFT (45%)"
   qaly_pps_thr <- 1e-4
   caption_string <- paste0("QALY gain/loss threshold=",
