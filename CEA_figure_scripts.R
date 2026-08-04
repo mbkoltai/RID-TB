@@ -5,8 +5,8 @@ source("functions/cea_functions.R")
 # github repo of the script below: https://github.com/mbkoltai/RID-TB/
 #
 # repo of the underlying CEA model: https://github.com/juanvesga/cTB_cea_UK2026
-# (there was a major update of this model in Q1-Q2/2026, 
-# the previous version was at https://github.com/juanvesga/cTB_cea_UK)
+# (there was a major update of this model in early 2026, 
+#   the previous version is at https://github.com/juanvesga/cTB_cea_UK)
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
@@ -209,10 +209,14 @@ print(p_all)
 # MAIN ANALYSIS
 # cascade parameters fixed for QFT, varying for C-Tb
 
-subfolder_name <- "QFT_fixed_CTb_vary"
-file_path <- file.path(
-    "files_for_figs", subfolder_name,
-    "all_results_single_incremental_case_qft64.csv")
+subfolder_name <- c("QFT_fixed_CTb_vary", # "Re_cTB",
+  "QFT_fixed_CTb_vary/uptakeval0.45incr0.02_pricemin6max26incr2/",
+  "QFT_fixed_CTb_vary/uptakeval0.45incr0.02_pricemin6max26incr2_ctb_high_sensit",
+  "QFT_fixed_CTb_vary/uptakeval0.45incr0.02_pricemin6max26incr2_negretrate0.5",
+  "QFT_fixed_CTb_vary/uptakeval0.45incr0.02_pricemin6max26incr2_negretrate0")[5]
+file_name <- c("all_results_single_incremental_case_qft64.csv",
+               "all_results_single_incremental_case.csv")[2]
+file_path <- file.path( "files_for_figs", subfolder_name, file_name)
 all_results_single_incremental_case <- read_csv(file_path)
 attr(all_results_single_incremental_case, "source_file") <- file_path
 
@@ -240,8 +244,8 @@ with(
 # ALL vars on one plot
 
 local({
-  
-  save_flag <- F
+
+  save_flag <- T
   all_sel_var_names <- paste0(c("NMB","increm_cost","QALY","ICER"),"_label")
   final_row_names <- c("NMB","increm. cost","increm. QALY","ICER")
   
@@ -250,12 +254,15 @@ local({
   if (length(x) == 0) NA_real_ else min(x)
 }
   
+  qft_uptake_pct <- with(all_results_single_incremental_case,min(start))
+  axes_breaks <- seq.default(qft_uptake_pct*100,100,by=10)
+  axes_lim <- c(qft_uptake_pct*100-1,100)
+  
   # we shld only look at cases where uptake is same or higher as for QFT, ie there are QALY gains
-  all_results_single_incremental_case <- all_results_single_incremental_case %>%
-    filter(`Incremental QALY`>=0)
-  
-  
-  
+  # all_results_single_incremental_case <- all_results_single_incremental_case %>%
+  #   filter(`Incremental QALY`>=0)
+
+
   fill_cols <- c(
     "QALY loss"="snow", # 1
     "QALY same,\ncost higher"="pink",  # 2
@@ -266,7 +273,7 @@ local({
     "QALY gain,\ncost saving"="steelblue") # 7
   
   # unit prices to show
-  sel_price_vals <- unique(all_results_single_incremental_case$c_ctb)[c(1,3,5,7)]
+  sel_price_vals <- unique(all_results_single_incremental_case$c_ctb)[c(1,3,5,7)+4]
   
   # strings, settings
   qaly_pps_thr <- 5e-5
@@ -274,11 +281,9 @@ local({
   n_ppl_sim <- 1e4 # sel_treatm_acc_vals <- c(48,50,55,60,67,75)
   wtp_val <- 2e4
   # every nth value overlaid on plot
-  n_disp_row <- 8
+  n_disp_row <- 5
   
-  qft_uptake_pct <- with(all_results_single_incremental_case,min(start))
-  axes_breaks <- seq.default(qft_uptake_pct*100,100,by=10)
-  axes_lim <- c(qft_uptake_pct*100-1,100)
+  
   
   # title_str <- paste0(sel_var_string, ": C-Tb vs QFT")
   subtitle_str <- paste0("━━ final uptake same as QFT (",qft_uptake_pct*100,"%). ",
@@ -319,7 +324,8 @@ local({
     group_by(label_text) %>%
     mutate(row_id=row_number(),
            label_flag = (label_text %in% names(fill_cols)[c(4:7)]) & 
-              (round(start_num) %% n_disp_row==0) & (round(test_2nd) %% n_disp_row == 0) & 
+              (round(start_num) %% n_disp_row==0) & 
+              (round(test_2nd) %% n_disp_row == 0) & 
               test_2nd<axes_lim[2] & start_num<axes_lim[2]  ) %>%
     group_by(start_num) %>%
     mutate(label_min_qaly=safe_min(`Incremental QALY`[`Incremental QALY`>0]),
@@ -346,7 +352,8 @@ local({
                      levels=paste0("unit price=£",unique(.data$c_ctb))) ) %>%
       filter(c_ctb %in% sel_price_vals ) # c(seq.default(8,20,4),14)
 levels(all_data$label_text) <- names(fill_cols)
-  
+# View(all_data %>% filter(`Incremental QALY`>0 & ICER<2e4) )
+
 df_plot <- all_data %>%
     filter( (start_num >= axes_lim[1] & start_num <= axes_lim[2]) & 
             (test_2nd >= axes_lim[1] & test_2nd <= axes_lim[2]) ) %>%
@@ -365,11 +372,12 @@ df_plot <- all_data %>%
         grepl("QALY",sel_var_name) ~ "increm. QALY",
         .default = sel_var_name),
       sel_var_name=factor(gsub("_label","",sel_var_name),
-                          levels=final_row_names ) # gsub("_label","",all_sel_var_names)  
-      )
+                          levels=final_row_names ) )
+      # gsub("_label","",all_sel_var_names)  
+# View(df_plot)
 
-  # PLOT
-  p <- df_plot %>%
+# PLOT
+p <- df_plot %>%
 ggplot(aes(x=test_2nd,y=start_num)) +
     facet_grid(sel_var_name~unit_price_lab,scale="free_y") +
     geom_tile(aes(fill=label_text),linewidth=0.1,alpha=1/2) +
@@ -392,33 +400,41 @@ ggplot(aes(x=test_2nd,y=start_num)) +
     theme_bw() + l_plot$standard_theme +
     theme(plot.caption=element_text(size=12), # color="red",
           axis.text.x=element_text(angle=0), 
-          legend.key=element_rect(colour="black",size=0.2),
+          legend.key=element_rect(colour="black",linewidth=0.2),
           # legend.box.background=element_rect(color="black",linewidth=0.3),
           legend.text=element_text(size=16), legend.position="top") +
     guides(fill=guide_legend(nrow=1)) # ,alpha="none"
   print(p)
   
+  # output_subfolder <- gsub("_","",
+  #     gsub("all_results_single_incremental_case|\\.csv","",
+  #       last(unlist(strsplit(split = "/", 
+  #         attr(all_results_single_incremental_case, "source_file") ) 
+  #         ) ) ))
+  #   print(output_subfolder)
+
+  if (subfolder_name=="QFT_fixed_CTb_vary") {
+      subfolder_name=file.path(subfolder_name,"default") }
+    file_full <- file.path("output/full_cea_model",
+      subfolder_name,"test2return_treatm_acc_plane_ALLVAR.png")
+    print(subfolder_name)
+    
   # SAVE
   if (save_flag) {
-    
-    output_subfolder <- gsub("_","",
-      gsub("all_results_single_incremental_case|\\.csv","",
-        last(unlist(strsplit(split = "/", 
-          attr(all_results_single_incremental_case, "source_file") )))))
-    print(output_subfolder)
-    
-    if (nchar(output_subfolder)==0) {output_subfolder="default"}
-    
-    file_full <- file.path("output/full_cea_model", 
-      subfolder_name, output_subfolder,
-      paste0("test2return_treatm_acc_plane_ALLVAR_min",
-      min(sel_price_vals),"_max",max(sel_price_vals),
-      ".png") ) 
+
+      # file.path("output/full_cea_model",
+      # subfolder_name, output_subfolder,
+      # paste0("test2return_treatm_acc_plane_ALLVAR_min",
+      # min(sel_price_vals),"_max",max(sel_price_vals),
+      # ".png") )
     print(file_full)
-    # SAVE  
+    
+    # SAVE
     ggsave(filename = file_full,width=38,height=28,units="cm")
   }
 } )
+
+
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
