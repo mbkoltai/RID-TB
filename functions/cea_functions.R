@@ -65,10 +65,59 @@ show_every_nth = function(n) {
   return(function(x) {x[c(TRUE, rep(FALSE, n - 1))]})
 }
 
+
+# set inputs
+set_file_path <- function(list_file_prop,
+                          base_folder = "new",
+                          subfolder   = "default",
+                          file        = "main") {
+  
+  list_file_prop$base_folder    <- list_file_prop$base_folders[[base_folder]]
+  list_file_prop$subfolder_name <- list_file_prop$subfolders[[subfolder]]
+  list_file_prop$file_name      <- list_file_prop$files[[file]]
+  
+  list_file_prop$file_path <- file.path(
+    "files_for_figs",
+    list_file_prop$base_folder,
+    list_file_prop$subfolder_name,
+    list_file_prop$file_name )
+  
+  if (file.exists(list_file_prop$file_path)) {
+    paste0("input exists:") }
+  
+  list_file_prop
+}
+
+
+
+# create path to save
+make_save_path <- function(filename, filepath_pars, include_file_sub = F) {
+  save_sub <- if (filepath_pars$subfolder_name == "") {"default"} else {
+    filepath_pars$subfolder_name}
+  
+  parts <- c("output/full_cea_model", filepath_pars$base_folder, save_sub)
+  
+  if (include_file_sub) {
+    output_subfolder <- filepath_pars$file_name %>%
+      gsub("all_results_single_incremental_case|\\.csv|_", "", .) %>%
+      {if (nchar(.) == 0) "default" else .}
+    parts <- c(parts, output_subfolder)
+  }
+  
+  do.call(file.path, as.list(c(parts, filename)))
+}
+
 # simple_cea_flag=F
+if (!exists("simple_cea_flag")) {
+  paste0("simple_cea_flag doesnt exist, setting it to F"); simple_cea_flag=F}
 print(paste0("simple_cea_flag: ",simple_cea_flag ))
 if (simple_cea_flag) {
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
 ### functions -----------------
+
+# gamma distrib estimation  
 gamma_params <- function(mean, cv=0.15) {
   shape <- 1 / (cv^2)
   scale <- mean * cv^2
@@ -173,13 +222,17 @@ fcn_cea_calc_l_par <- function(list_par,test_names=c("IGRA", "CTb")) {
   }) %>% setNames(test_names)
   
   # QALY scalars
-  LTBI_compl_effic_QALY_red <- LTBI_treat_compl*LTBI_treat_effic*(1-QALYs$active_TB)*(1+secondary_TB_ratio)
+  LTBI_compl_effic_QALY_red <- LTBI_treat_compl*LTBI_treat_effic*(
+    1-QALYs$active_TB)*(1+secondary_TB_ratio)
   LTBI_treat_QALY_red <- LTBI_treat_compl*(1-QALYs$TB_treatm)*LTBI_treatm_dur
-  LTBI_death_avert <- LTBI_treat_compl*LTBI_treat_effic*(1+secondary_TB_ratio)*remaining_life_yrs*CFR_active_TB
-  QALY_loss_death_disease <- (1+secondary_TB_ratio)*((1-QALYs$active_TB)+remaining_life_yrs*CFR_active_TB)
+  LTBI_death_avert <- LTBI_treat_compl*LTBI_treat_effic*(
+    1+secondary_TB_ratio)*remaining_life_yrs*CFR_active_TB
+  QALY_loss_death_disease <- (1+secondary_TB_ratio)*(
+    (1-QALYs$active_TB)+remaining_life_yrs*CFR_active_TB)
   
   # active TB cost saving
-  cost_saving_active_TB_avert <- (-LTBI_treat_compl*LTBI_treat_effic*active_TB_treatm_cost*(1+secondary_TB_ratio))
+  cost_saving_active_TB_avert <- (-LTBI_treat_compl*LTBI_treat_effic*active_TB_treatm_cost*(
+    1+secondary_TB_ratio))
   
   # helper function to calculate QALYs per test
   calc_QALY <- function(test_name, term_scalar) {
@@ -191,7 +244,8 @@ fcn_cea_calc_l_par <- function(list_par,test_names=c("IGRA", "CTb")) {
       function(t) calc_QALY(t, LTBI_compl_effic_QALY_red)) %>% setNames(test_names),
     TB_deaths_averted = lapply(test_names, 
       function(t) prop_LTBI_treatm[[t]]*PPV[[t]]*LTBI_death_avert) %>% setNames(test_names),
-    TB_deaths_QALYloss_nointerv = prevalence*(1+secondary_TB_ratio)*remaining_life_yrs*CFR_active_TB,
+    TB_deaths_QALYloss_nointerv = prevalence*(
+      1+secondary_TB_ratio)*remaining_life_yrs*CFR_active_TB,
     QALYloss_treatment = lapply(test_names, 
       function(t) prop_LTBI_treatm[[t]]*LTBI_treat_QALY_red) %>% setNames(test_names),
     QALYloss_false_negats = lapply(test_names, function(t) 
@@ -200,12 +254,14 @@ fcn_cea_calc_l_par <- function(list_par,test_names=c("IGRA", "CTb")) {
   
   # helper to calculate total QALY gain
   calc_total_QALY_gain <- function(x, include_false_neg = FALSE) {
-    QALY_terms$active_TB_averted[[x]] + QALY_terms$TB_deaths_averted[[x]]-QALY_terms$QALYloss_treatment[[x]] -
+    QALY_terms$active_TB_averted[[x]] + 
+      QALY_terms$TB_deaths_averted[[x]]-QALY_terms$QALYloss_treatment[[x]] -
       if (include_false_neg) QALY_terms$QALYloss_false_negats[[x]] else 0
   }
   
   # add up QALY gains
-  QALY_terms$QALY_gain_comp_nointerv <- setNames(lapply(test_names, calc_total_QALY_gain), test_names)
+  QALY_terms$QALY_gain_comp_nointerv <- setNames(lapply(test_names, 
+    calc_total_QALY_gain), test_names)
   QALY_terms$total_QALY_gain_comp_methods <- setNames(
     lapply(test_names, \(x) calc_total_QALY_gain(x, include_false_neg=T)), test_names)
   
