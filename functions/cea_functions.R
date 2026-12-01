@@ -66,34 +66,13 @@ show_every_nth = function(n) {
 }
 
 
-# set inputs
-set_file_path <- function(list_file_prop,
-                          base_folder = "new",
-                          subfolder   = "default",
-                          file        = "main") {
-  
-  list_file_prop$base_folder    <- list_file_prop$base_folders[[base_folder]]
-  list_file_prop$subfolder_name <- list_file_prop$subfolders[[subfolder]]
-  list_file_prop$file_name      <- list_file_prop$files[[file]]
-  
-  list_file_prop$file_path <- file.path(
-    "files_for_figs",
-    list_file_prop$base_folder,
-    list_file_prop$subfolder_name,
-    list_file_prop$file_name )
-  
-  if (file.exists(list_file_prop$file_path)) {
-    paste0("input exists:") }
-  
-  list_file_prop
-}
-
-
-
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
 # create path to save
+
 make_save_path <- function(filename, filepath_pars, include_file_sub = F) {
-  save_sub <- if (filepath_pars$subfolder_name == "") {"default"} else {
-    filepath_pars$subfolder_name}
+  save_sub <- if (filepath_pars$subfolder == "") {"default"} else {
+    filepath_pars$subfolder}
   
   parts <- c("output/full_cea_model", filepath_pars$base_folder, save_sub)
   

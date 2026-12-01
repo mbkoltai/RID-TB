@@ -4,28 +4,57 @@
 
 source("functions/cea_functions.R")
 
+# equation for max affordable unit price
+with(list(punit_QFT=26.5,rpos=0.2,pcallback=6.9,ptest2_neg_CTb=21.6,
+  rret=sqrt(0.45),ptest2_pos_QFT=42.5,ptest2_pos_CTb=57.4),
+  punit_QFT + (1-rpos)*pcallback + rret*rpos*ptest2_pos_QFT - 
+  rret*(rpos*ptest2_pos_CTb + (1-rpos)*ptest2_neg_CTb) )
+### 
+
+# substituting in values
+with(list(punit_QFT=26.5,rpos=0.2,pcallback=6.9,ptest2_neg_CTb=21.6,
+  rret=sqrt(0.45),ptest2_pos_QFT=42.5,ptest2_pos_CTb=57.4),
+  33.4 - pcallback*rpos - rret*(21.6-6.7*rpos)
+  )
+
 # if both parameters (r_ret,r_acc) equal --> up to what unit price C-Tb is cost saving?
 # LINE PLOT
 
 local({
-  save_flag <- F
+  save_flag <- T
   sel_pos <- c(5,10,20,40)
   min_uptake <- 45
-
+  punit_QFT <- 26.5
+  pcallback <- 6.9
+  ptest2_pos_QFT <- 42.5
+  ptest2_pos_CTb = 57.4
+  ptest2_neg_CTb <- 21.6
+  
+  #   punit_QFT=26.5,rpos=0.2,pcallback=6.9,ptest2_neg_CTb=21.6,
+  # rret=sqrt(0.45),ptest2_pos_QFT=42.5,ptest2_pos_CTb=57.4)
+    default_thr_unit_pr <- with(list(r_pos=0.2,rret=sqrt(0.45)),
+            punit_QFT + (1-r_pos)*pcallback + rret*0.2*ptest2_pos_QFT -
+            rret*(r_pos*ptest2_pos_CTb + (1-r_pos)*ptest2_neg_CTb))
+    
   p <- within(expand.grid(
     r_ret_test2=(min_uptake:100)/100, # x=67.1,y=12.92,
     r_pos=(5:40)/100), {
-      max_CTb_unitprice <- 25 - r_ret_test2*(19.2-6*r_pos) }) %>%
+      
+      max_CTb_unitprice <- punit_QFT + (1-r_pos)*pcallback + r_ret_test2*r_pos*ptest2_pos_QFT -
+            r_ret_test2*(r_pos*ptest2_pos_CTb + (1-r_pos)*ptest2_neg_CTb)
+      }) %>%
     filter((r_pos*100) %in% sel_pos) %>%
     ggplot(aes(x=r_ret_test2*100,y=max_CTb_unitprice,
                group=r_pos*100,color=factor(r_pos*100))) +
     geom_line(linewidth=1) +
-    annotate(geom="point",x=sqrt(min_uptake/100)*100,y=12.92,size=4,alpha=2/3) +
-    annotate(geom = "text",x=sqrt(min_uptake/100)*100,y=13.35,label="£12.92",size=7) +
+    annotate(geom="point",x=sqrt(min_uptake/100)*100,y=default_thr_unit_pr,
+          size=4,alpha=2/3) +
+    annotate(geom = "text",x=sqrt(min_uptake/100)*100,y=13.35,
+              label=paste0("£",round(default_thr_unit_pr,2)),size=7) +
     scale_color_manual(values = colorRampPalette(c("pink", "red"))(length(sel_pos))) +
     scale_x_continuous(breaks=8:20*5) +
     scale_y_continuous(limits=c(0,NA),breaks=0:10*2,expand=expansion(0.02)) +
-    labs(x="return rate (%)",y="maximum unit price for C-Tb (£)",
+    labs(x="return rate (%)",y="maximum affordable unit price for C-Tb (£)",
          color="% LTBI positivity"  ) + # guides(color=guide_colorsteps(position="inside")) +
     theme_bw() + l_plot$standard_theme +
     theme(legend.position="top") # legend.position="inside",
@@ -37,18 +66,28 @@ local({
   }
 })
 
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 # HEATMAP of same (r_ret - positivity, color code is max CTb unit price)
 
 local({
-  save_flag <- F
+  save_flag <- T
+  
+    punit_QFT <- 26.5
+    pcallback <- 6.9
+    ptest2_pos_QFT <- 42.5
+    ptest2_pos_CTb = 57.4
+    ptest2_neg_CTb <- 21.6
+  
   df_plot <- within(expand.grid(
     p_unit_CTb = 5:25,
     r_ret_test2 = (45:100)/100,
     r_pos = (10:40)/100), {
-      increm_cost <- (p_unit_CTb+r_ret_test2*(r_pos*50.9+(1-r_pos)*19.2)) -
-        (25+r_ret_test2*r_pos*37.7) }) %>%
+      increm_cost <- (p_unit_CTb + 
+        r_ret_test2*(r_pos*ptest2_pos_CTb+(1-r_pos)*ptest2_neg_CTb)) -
+        (punit_QFT + (1-r_pos)*pcallback + r_ret_test2*r_pos*ptest2_pos_QFT) 
+      }) %>%
     group_by(p_unit_CTb) %>%
     filter(any(increm_cost<=0)) %>%
     group_by(r_pos,r_ret_test2) %>%
@@ -92,21 +131,22 @@ local({
 
 local({
 
-  save_flag <- F
+  save_flag <- T
   min_uptake <- 45
-  ctb_cost_2nd_app_posit <- 50.9
-  ctb_cost_2nd_app_negat <- 19.2
-  qft_cost_2nd_app_posit <- 37.7
-  test_unit_cost <- 25
+  ctb_cost_2nd_app_posit <- 57.4 # 50.9
+  ctb_cost_2nd_app_negat <- 21.6 # 19.2
+  qft_cost_2nd_app_posit <- 42.5 # 37.7
+  qft_test_unit_cost <- 26.5
+  pcallback <- 6.9
   
   # 1st plot
   df_plot <- within(expand.grid(
-    p_unit_CTb=5:test_unit_cost,
+    p_unit_CTb=5:qft_test_unit_cost,
     r_ret_test2=(min_uptake:100)/100,
     r_pos=(10:40)/100), {
       increm_cost <- (p_unit_CTb+r_ret_test2*(
         r_pos*ctb_cost_2nd_app_posit+(1-r_pos)*ctb_cost_2nd_app_negat)) -
-        (test_unit_cost+r_ret_test2*r_pos*qft_cost_2nd_app_posit) }) %>%
+        (qft_test_unit_cost + (1-r_pos)*pcallback + r_ret_test2*r_pos*qft_cost_2nd_app_posit) }) %>%
     group_by(p_unit_CTb) %>%
     filter(any(increm_cost<=0)) %>%
     group_by(r_pos,r_ret_test2) %>%
