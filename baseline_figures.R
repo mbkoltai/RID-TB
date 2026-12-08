@@ -5,16 +5,36 @@
 source("functions/cea_functions.R")
 
 # equation for max affordable unit price
-with(list(punit_QFT=26.5,rpos=0.2,pcallback=6.9,ptest2_neg_CTb=21.6,
-  rret=sqrt(0.45),ptest2_pos_QFT=42.5,ptest2_pos_CTb=57.4),
+with(list(
+  punit_QFT=26.5,
+  rpos=0.2,
+  pcallback=6.9,
+  ptest2_neg_CTb=21.6,
+  uptake=c(0.174,0.45)[1],
+  # rret=sqrt(0.45),
+  ptest2_pos_QFT=42.5,
+  ptest2_pos_CTb=57.4),
+  # calculation
+  {rret=sqrt(uptake)
   punit_QFT + (1-rpos)*pcallback + rret*rpos*ptest2_pos_QFT - 
-  rret*(rpos*ptest2_pos_CTb + (1-rpos)*ptest2_neg_CTb) )
+  rret*(rpos*ptest2_pos_CTb + (1-rpos)*ptest2_neg_CTb) }
+  )
 ### 
 
 # substituting in values
-with(list(punit_QFT=26.5,rpos=0.2,pcallback=6.9,ptest2_neg_CTb=21.6,
-  rret=sqrt(0.45),ptest2_pos_QFT=42.5,ptest2_pos_CTb=57.4),
-  33.4 - pcallback*rpos - rret*(21.6-6.7*rpos)
+with(list(
+  punit_QFT=26.5,
+  rpos=0.2,
+  pcallback=6.9,
+  ptest2_neg_CTb=21.6,
+  uptake=c(0.174,0.45)[1],
+  # rret=sqrt(0.45),
+  ptest2_pos_QFT=42.5,
+  ptest2_pos_CTb=57.4),
+  {
+    rret=sqrt(uptake);
+    33.4 - pcallback*rpos - rret*(21.6-6.7*rpos)
+    }
   )
 
 # if both parameters (r_ret,r_acc) equal --> up to what unit price C-Tb is cost saving?
@@ -22,25 +42,33 @@ with(list(punit_QFT=26.5,rpos=0.2,pcallback=6.9,ptest2_neg_CTb=21.6,
 
 local({
   save_flag <- T
+  
   sel_pos <- c(5,10,20,40)
-  min_uptake <- 45
   punit_QFT <- 26.5
   pcallback <- 6.9
   ptest2_pos_QFT <- 42.5
   ptest2_pos_CTb = 57.4
   ptest2_neg_CTb <- 21.6
+  # uptake
+  min_uptake <- 17.4
+  default_uptake <- 0.174
   
   #   punit_QFT=26.5,rpos=0.2,pcallback=6.9,ptest2_neg_CTb=21.6,
   # rret=sqrt(0.45),ptest2_pos_QFT=42.5,ptest2_pos_CTb=57.4)
-    default_thr_unit_pr <- with(list(r_pos=0.2,rret=sqrt(0.45)),
+    default_thr_unit_pr <- with(list(r_pos=0.2,rret=sqrt(default_uptake)),
             punit_QFT + (1-r_pos)*pcallback + rret*0.2*ptest2_pos_QFT -
             rret*(r_pos*ptest2_pos_CTb + (1-r_pos)*ptest2_neg_CTb))
     
+    x_breaks <- 1:12*5 # 8:20*5
+    ret_max <- 60
+    max_y_text <- 25
+    
   p <- within(expand.grid(
-    r_ret_test2=(min_uptake:100)/100, # x=67.1,y=12.92,
+    r_ret_test2=(min_uptake:ret_max)/100, # x=67.1,y=12.92,
     r_pos=(5:40)/100), {
       
-      max_CTb_unitprice <- punit_QFT + (1-r_pos)*pcallback + r_ret_test2*r_pos*ptest2_pos_QFT -
+      max_CTb_unitprice <- punit_QFT + (1-r_pos)*pcallback + 
+            r_ret_test2*r_pos*ptest2_pos_QFT -
             r_ret_test2*(r_pos*ptest2_pos_CTb + (1-r_pos)*ptest2_neg_CTb)
       }) %>%
     filter((r_pos*100) %in% sel_pos) %>%
@@ -49,11 +77,11 @@ local({
     geom_line(linewidth=1) +
     annotate(geom="point",x=sqrt(min_uptake/100)*100,y=default_thr_unit_pr,
           size=4,alpha=2/3) +
-    annotate(geom = "text",x=sqrt(min_uptake/100)*100,y=13.35,
+    annotate(geom = "text",x=sqrt(min_uptake/100)*100,y=max_y_text,
               label=paste0("£",round(default_thr_unit_pr,2)),size=7) +
     scale_color_manual(values = colorRampPalette(c("pink", "red"))(length(sel_pos))) +
-    scale_x_continuous(breaks=8:20*5) +
-    scale_y_continuous(limits=c(0,NA),breaks=0:10*2,expand=expansion(0.02)) +
+    scale_x_continuous(breaks=x_breaks) +
+    scale_y_continuous(limits=c(0,NA),breaks=0:(max_y_text+2)*2,expand=expansion(0.02)) +
     labs(x="return rate (%)",y="maximum affordable unit price for C-Tb (£)",
          color="% LTBI positivity"  ) + # guides(color=guide_colorsteps(position="inside")) +
     theme_bw() + l_plot$standard_theme +
@@ -61,10 +89,191 @@ local({
   print(p)
   # save
   if (save_flag) {
-    "output/full_cea_model/CTb_unitprice_ident_casc_pars.png" %>% 
+    paste0("output/full_cea_model/CTb_unitprice_ident_casc_pars",
+      "_uptake",default_uptake,".png") %>% 
       ggsave(width=28,height=22,units="cm")
   }
 })
+
+
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+# highest unit price that's cost saving
+# in this scenario, the cascade parameters of C-Tb and QFT
+# are identical, so the only comparison we make is in the incremental cost,
+# asking up to what unit price C-Tb is cost saving
+
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
+# highest unit price that's cost saving
+# in this scenario, the cascade parameters of C-Tb and QFT
+# are identical, so the only comparison we make is in the incremental cost,
+# asking up to what unit price C-Tb is cost saving
+
+local({
+
+  save_flag <- T
+  min_uptake <- 17.4   # <-- changed from 45
+  ctb_cost_2nd_app_posit <- 57.4 # 50.9
+  ctb_cost_2nd_app_negat <- 21.6 # 19.2
+  qft_cost_2nd_app_posit <- 42.5 # 37.7
+  qft_test_unit_cost <- 26.5
+  pcallback <- 6.9
+  
+  # x axis (return rate for 2nd appointment) display maximum
+  x_max_disp <- 60
+  # y axis (positivity) display maximum
+  y_max_disp <- 30
+
+  # 1st plot
+  df_plot <- within(expand.grid(
+    p_unit_CTb=5:qft_test_unit_cost,
+    r_ret_test2=(min_uptake:x_max_disp)/100,
+    r_pos=(10:y_max_disp)/100), {
+      increm_cost <- (p_unit_CTb+r_ret_test2*(
+        r_pos*ctb_cost_2nd_app_posit+(1-r_pos)*ctb_cost_2nd_app_negat)) -
+        (qft_test_unit_cost + (1-r_pos)*pcallback + r_ret_test2*r_pos*qft_cost_2nd_app_posit) }) %>%
+    group_by(p_unit_CTb) %>%
+    filter(any(increm_cost<=0)) %>%
+    group_by(r_pos,r_ret_test2) %>%
+    summarise(p_unit_max={val<-max(p_unit_CTb[increm_cost<=0],na.rm=T); 
+    ifelse(is.finite(val),val,NA)} )
+  n_disp <- 5
+  
+  equiv_posit_range <- c(18, 22)
+  
+  # "equivalent" return rate where return% x positivity% reproduces min_uptake
+  # (e.g. sqrt(0.45)*100 = 67.1 when min_uptake was 45) -- now derived so it
+  # tracks min_uptake automatically instead of being hardcoded
+  ref_point_x <- sqrt(min_uptake/100)*100
+  ref_point_y <- mean(equiv_posit_range)
+  
+  # 2nd plot's x-axis (return rate) should zoom into the region around the
+  # "equivalent" return rate ref_point_x, rather than spanning the full
+  # min_uptake-x_max_disp range -- e.g. ref_point_x=41.7 -> window 30-50
+  p2_x_margin <- 10
+  p2_x_min <- round(ref_point_x/10)*10 - p2_x_margin
+  p2_x_max <- round(ref_point_x/10)*10 + p2_x_margin
+  
+  # render plot
+  p1 <- df_plot %>% 
+    # select every n_disp-th grid point, counted from the grid's OWN
+    # starting value rather than from round multiples of n_disp -- this
+    # keeps "every 5th row/col" meaningful even though min_uptake (17.4)
+    # is not itself a round number
+    filter( (round(r_ret_test2*100 - min(r_ret_test2*100)) %% n_disp==0) & 
+              (round(r_pos*100 - min(r_pos*100)) %% n_disp==0) ) %>%
+    ggplot(aes(x=r_ret_test2*100, y=r_pos*100)) +
+    geom_tile(aes(fill=p_unit_max), color="white",linewidth=0.2) +
+    # geom_tile(data=. %>% filter(r_pos==0.2),fill=NA,color="blue",linewidth=1/2) +
+    # FIX: previously mean(equiv_posit_range)[1]/[2] -- mean() collapses the
+    # 2-element vector to a single number, so [2] returned NA and the rect
+    # couldn't be drawn. Index the vector itself instead.
+    geom_rect(xmin=min_uptake-2.5,xmax=x_max_disp,
+              ymin=mean(equiv_posit_range)-1/2,ymax=mean(equiv_posit_range)+1/2,
+              color="blue",fill=NA,linewidth=2) +
+    geom_text(aes(label=round(p_unit_max, 1)), size=7) +
+    scale_fill_gradient2(name="C-Tb maximum unit price (£)",
+                         low="blue",mid="white",high="red",breaks=seq(6,18,by=2),
+                         guide=guide_colorbar(ticks=T,frame.colour="black",
+                         title.position="top",ticks.colour="black",barwidth=20)) +
+    annotate(geom="point",x=ref_point_x,y=ref_point_y,color="blue",size=6,alpha=1/2) +
+    labs(x="return rate (%) for 2nd appointment",y="positivity (%)") +
+    scale_x_continuous(breaks=seq.default(ceiling(min_uptake/5)*5,x_max_disp,5),
+      expand=expansion(0.01)) +
+    # y breaks derived from y_max_disp to match the actual positivity data range
+    scale_y_continuous(breaks=seq.default(10,y_max_disp,5),expand=expansion(0.01)) +
+    theme_bw() + l_plot$standard_theme + 
+    theme(panel.grid=element_blank(),axis.text=element_text(size=10),
+          legend.position="top",axis.title.x=element_blank())
+  
+  # second plot
+  all_results_single_incremental_case_vary <- read_csv(
+    file.path(paste0(
+      "files_for_figs/",
+      "QFT_CTb_covary/", 
+      "all_results_single_incremental_case_vary",
+      "_uptake",min_uptake/100,".csv")) )
+  
+  df_plot_line <- all_results_single_incremental_case_vary %>%
+    mutate(QALY_gain=max(`QALY loss itv`)-`QALY loss itv`,
+           test_2nd=test_2nd*100,start=start*100) %>%
+    group_by(start,test_2nd) %>%
+    mutate(min_abs_increm_cost=min(abs(`Incremental cost`)),
+           min_abs_increm_cost_tr_val=abs(`Incremental cost`) %in% min_abs_increm_cost) %>%
+    summarise(
+      trval_posit_increm=any(`Incremental cost`>=0),
+      increm_cost=ifelse(trval_posit_increm,
+                         `Incremental cost`[min_abs_increm_cost_tr_val], NA),
+      max_c_ctb=ifelse(trval_posit_increm,
+                       c_ctb[min_abs_increm_cost_tr_val], NA),
+      QALY_gain=ifelse(trval_posit_increm,
+                       QALY_gain[min_abs_increm_cost_tr_val], NA)
+    ) %>%
+    ungroup() %>% 
+    mutate(max_c_ctb=ifelse(is.infinite(max_c_ctb),NA, max_c_ctb)) %>%
+    filter(test_2nd>=p2_x_min & test_2nd<=p2_x_max) %>%
+    group_by(test_2nd) %>%
+    summarise(max_c_ctb=first(max_c_ctb), # unique(max_c_ctb),
+              QALY_gain=mean(QALY_gain)) %>%
+    pivot_longer(!test_2nd) %>%
+    mutate(name=ifelse(grepl("max",name),
+                       "maximum unit price (£)\nwhere C-Tb cost-saving",
+                       "QALY gain relative to baseline") ) %>%
+    filter(grepl("QALY",name)) 
+  
+  # View(df_plot_line)
+  
+  # interpolated QALY gain at ref_point_x (sqrt(min_uptake/100)*100), since
+  # there's no data row exactly at that x value -- used to overlay a faint
+  # blue reference circle on p2, analogous to the one on p1
+  ref_point_y_p2 <- approx(x=df_plot_line$test_2nd, y=df_plot_line$value,
+                           xout=ref_point_x)$y
+  df_ref_point_p2 <- data.frame(test_2nd=ref_point_x, value=ref_point_y_p2,
+                                name=unique(df_plot_line$name))
+  
+  # PLOT
+  p2 <- df_plot_line %>%
+    ggplot(aes(x=test_2nd,y=value)) + 
+    facet_wrap(~name,scale="free_y") +
+    geom_point() + geom_smooth(method="lm") +
+    # interpolated reference point at ref_point_x (sqrt(min_uptake/100)*100)
+    geom_point(data=df_ref_point_p2, aes(x=test_2nd,y=value),
+               color="blue", alpha=1/2, size=6, inherit.aes=FALSE) +
+    # FLAG: x-axis now zoomed to window around ref_point_x (p2_x_min-p2_x_max)
+    # instead of spanning the full min_uptake-x_max_disp range.
+    # explicit limits= forces the FULL intended window to be drawn even if
+    # the underlying CSV doesn't actually contain test_2nd values across the
+    # whole range -- otherwise ggplot silently auto-scales to whatever data
+    # happens to exist.
+    scale_x_continuous(breaks=seq.default(p2_x_min,p2_x_max,5),
+                        limits=c(p2_x_min,p2_x_max)) +
+    # scale_y_continuous(breaks=1:20) +
+    ylab("QALY gain") + # xlab("return rate (%)") + 
+    theme_bw() + l_plot$standard_theme + theme(axis.title.x=element_blank())
+  
+  p_all <- plot_grid(
+    plot_grid(p1, p2, ncol=2),
+    ggdraw() + draw_label("% return for 2nd C-Tb test",
+                          size=22, x=0.5, hjust=0.5, vjust=0.5),
+    ncol=1, rel_heights=c(1,0.08) )
+  
+  print(p_all)
+  
+  # SAVE
+  if (save_flag) {
+    file.path("output/full_cea_model", # subfolder_name,
+              paste0("max_unitpriceheatmap_QALYgain_covar_params_minuptake",
+                     min_uptake, ".png")) %>% 
+      ggsave(width=36,height=18,units="cm")
+  }
+  
+}
+)
+
+
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
@@ -72,17 +281,19 @@ local({
 # HEATMAP of same (r_ret - positivity, color code is max CTb unit price)
 
 local({
-  save_flag <- T
-  
+  save_flag <- F
+
     punit_QFT <- 26.5
     pcallback <- 6.9
     ptest2_pos_QFT <- 42.5
     ptest2_pos_CTb = 57.4
     ptest2_neg_CTb <- 21.6
-  
+    rret_min <- 17.4
+    rret_max <- 75
+    
   df_plot <- within(expand.grid(
     p_unit_CTb = 5:25,
-    r_ret_test2 = (45:100)/100,
+    r_ret_test2 = (rret_min:rret_max)/100,
     r_pos = (10:40)/100), {
       increm_cost <- (p_unit_CTb + 
         r_ret_test2*(r_pos*ptest2_pos_CTb+(1-r_pos)*ptest2_neg_CTb)) -
@@ -106,135 +317,22 @@ local({
                          low="blue",mid="white",high = "red",breaks=seq(6,18,by=2),
                          guide=guide_colorbar(ticks=T,frame.colour="black",
                            ticks.colour="black",barheight=15)) +
-    annotate(geom="point",x=67.1,y=20,color="blue",size=9,alpha=1/2) + # stroke=3,
+    annotate(geom="point",x=sqrt(rret_min*100),y=20,color="blue",size=9,alpha=1/2) + # stroke=3,
     labs(x="return rate (%) for 2nd appointment",y="positivity (%)") +
-    scale_x_continuous(breaks=seq.default(40,100,5),expand=expansion(0.01)) +
+    scale_x_continuous(breaks=seq.default(round(rret_min/5)*5,rret_max,5),
+      expand=expansion(0.01)) +
     scale_y_continuous(breaks=seq.default(10,40,5),expand=expansion(0.01)) +
     theme_bw() + 
     theme(panel.grid=element_blank(),axis.text=element_text(size=10) ) +
     l_plot$standard_theme
   
   if (save_flag) {
-    paste0("output/full_cea_model/CTb_unitprice_ident_casc_pars_heatmap.png") %>% 
+    paste0("output/full_cea_model/CTb_unitprice_ident_casc_pars_heatmap",
+      "_default_uptake",rret_min/100, ".png") %>% 
       ggsave(width=28,height=22,units="cm")  }
   print(p)
   
 })
-
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
-# highest unit price that's cost saving
-# in this scenario, the cascade parameters of C-Tb and QFT
-# are identical, so the only comparison we make is in the incremental cost,
-# asking up to what unit price C-Tb is cost saving
-
-local({
-
-  save_flag <- T
-  min_uptake <- 45
-  ctb_cost_2nd_app_posit <- 57.4 # 50.9
-  ctb_cost_2nd_app_negat <- 21.6 # 19.2
-  qft_cost_2nd_app_posit <- 42.5 # 37.7
-  qft_test_unit_cost <- 26.5
-  pcallback <- 6.9
-  
-  # 1st plot
-  df_plot <- within(expand.grid(
-    p_unit_CTb=5:qft_test_unit_cost,
-    r_ret_test2=(min_uptake:100)/100,
-    r_pos=(10:40)/100), {
-      increm_cost <- (p_unit_CTb+r_ret_test2*(
-        r_pos*ctb_cost_2nd_app_posit+(1-r_pos)*ctb_cost_2nd_app_negat)) -
-        (qft_test_unit_cost + (1-r_pos)*pcallback + r_ret_test2*r_pos*qft_cost_2nd_app_posit) }) %>%
-    group_by(p_unit_CTb) %>%
-    filter(any(increm_cost<=0)) %>%
-    group_by(r_pos,r_ret_test2) %>%
-    summarise(p_unit_max={val<-max(p_unit_CTb[increm_cost<=0],na.rm=T); 
-    ifelse(is.finite(val),val,NA)} )
-  n_disp=5
-  
-  equiv_posit_range <- c(18, 22)
-  
-  # render plot
-  p1 <- df_plot %>% 
-    filter( (round(r_ret_test2*100) %% n_disp==0) & 
-              (round(r_pos*100) %% n_disp==0) ) %>%
-    ggplot(aes(x=r_ret_test2*100, y=r_pos*100)) +
-    geom_tile(aes(fill=p_unit_max), color="white",linewidth=0.2) +
-    # geom_tile(data=. %>% filter(r_pos==0.2),fill=NA,color="blue",linewidth=1/2) +
-    geom_rect(xmin=min_uptake-2.5,xmax=102.5,
-              ymin=equiv_posit_range[1]-0.5,ymax=equiv_posit_range[2]+0.5,
-              color="blue",fill=NA) +
-    geom_text(aes(label=round(p_unit_max, 1)), size=7) +
-    scale_fill_gradient2(name="C-Tb maximum unit price (£)",
-                         low="blue",mid="white",high="red",breaks=seq(6,18,by=2),
-                         guide=guide_colorbar(ticks=T,frame.colour="black",
-                         title.position="top",ticks.colour="black",barwidth=20)) +
-    annotate(geom="point",x=67.1,y=20,color="blue",size=6,alpha=1/2) + # stroke=3,
-    labs(x="return rate (%) for 2nd appointment",y="positivity (%)") +
-    scale_x_continuous(breaks=seq.default(min_uptake-5,100,5),expand=expansion(0.01)) +
-    scale_y_continuous(breaks=seq.default(10,min_uptake-5,5),expand=expansion(0.01)) +
-    theme_bw() + l_plot$standard_theme + 
-    theme(panel.grid=element_blank(),axis.text=element_text(size=10),
-          legend.position="top",axis.title.x=element_blank())
-  
-  # second plot
-  all_results_single_incremental_case_vary <- read_csv(
-    file.path("files_for_figs",
-              "QFT_CTb_covary", 
-              "all_results_single_incremental_case_vary.csv") )
-  
-  p2 <- all_results_single_incremental_case_vary %>%
-    mutate(QALY_gain=max(`QALY loss itv`)-`QALY loss itv`,
-           test_2nd=test_2nd*100,start=start*100) %>%
-    group_by(start,test_2nd) %>%
-    mutate(min_abs_increm_cost=min(abs(`Incremental cost`)),
-           min_abs_increm_cost_tr_val=abs(`Incremental cost`) %in% min_abs_increm_cost) %>%
-    summarise(
-      trval_posit_increm=any(`Incremental cost`>=0),
-      increm_cost=ifelse(trval_posit_increm,
-                         `Incremental cost`[min_abs_increm_cost_tr_val], NA),
-      max_c_ctb=ifelse(trval_posit_increm,
-                       c_ctb[min_abs_increm_cost_tr_val], NA),
-      QALY_gain=ifelse(trval_posit_increm,
-                       QALY_gain[min_abs_increm_cost_tr_val], NA)
-    ) %>%
-    ungroup() %>% 
-    mutate(max_c_ctb=ifelse(is.infinite(max_c_ctb),NA, max_c_ctb)) %>%
-    filter(test_2nd>=min_uptake) %>%
-    group_by(test_2nd) %>%
-    summarise(max_c_ctb=first(max_c_ctb), # unique(max_c_ctb),
-              QALY_gain=mean(QALY_gain)) %>%
-    pivot_longer(!test_2nd) %>%
-    mutate(name=ifelse(grepl("max",name),
-                       "maximum unit price (£)\nwhere C-Tb cost-saving",
-                       "QALY gain relative to baseline") ) %>%
-    filter(grepl("QALY",name)) %>%
-    ggplot(aes(x=test_2nd,y=value)) + 
-    facet_wrap(~name,scale="free_y") +
-    geom_point() + geom_smooth(method="lm") +
-    scale_x_continuous(breaks=9:20*5) + scale_y_continuous(breaks=1:20) +
-    ylab("QALY gain") + # xlab("return rate (%)") + 
-    theme_bw() + l_plot$standard_theme + theme(axis.title.x=element_blank())
-  
-  p_all <- plot_grid(
-    plot_grid(p1, p2, ncol=2),
-    ggdraw() + draw_label("% return for 2nd C-Tb test",
-                          size=22, x=0.5, hjust=0.5, vjust=0.5),
-    ncol=1, rel_heights=c(1,0.08) )
-  
-  print(p_all)
-  
-  # SAVE
-  if (save_flag) {
-    file.path("output/full_cea_model", # subfolder_name,
-              "max_unitpriceheatmap_QALYgain_covar_params.png") %>% 
-      ggsave(width=36,height=18,units="cm")
-  }
-  
-}
-)
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 

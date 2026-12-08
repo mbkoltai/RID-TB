@@ -22,11 +22,11 @@ source("functions/set_inputs.R")
 l_files <- set_file_path(
   base_folder=c("IGRA_fixed_CTb_vary","QFT_fixed_CTb_vary")[1],
   # file        = "all_results_single_incremental_case.csv",
-  uptakeval = c(0.45,0.64)[1],
-  incr = c(0.01,0.02)[1], 
+  uptakeval = c(0.174,0.25,0.45,0.64)[1],
+  incr = c(0.01,0.02)[2], 
   negretrate = list(NULL, 0.5, 0)[[3]],
-  pricemin=c(6,10,16)[2], 
-  pricemax=c(26,32)[1])
+  pricemin=c(6,10,16,24,28)[3],
+  pricemax=c(26,28,32,36)[3])
 
 # read
 all_results_single_incremental_case <- read_csv(l_files$file_path)
@@ -73,7 +73,7 @@ fcn_main_plot_costeff_maps(
   # wtp_val = 2e4,
   # every nth value overlaid on plot
   n_disp_row = ifelse(min(all_results_single_incremental_case$start)==0.45,9,8),
-  sel_price_vals = unique(all_results_single_incremental_case$c_ctb)[3:6] # +2
+  sel_price_vals = unique(all_results_single_incremental_case$c_ctb)[2:6] # +2
 )
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
@@ -88,13 +88,16 @@ fcn_main_plot_costeff_maps(
 # FOR SELECTED UNIT PRICE and METRICS (increm QALY, cost)
 
 fcn_cost_effness_path(
-  input_data=all_results_single_incremental_case,
-  save_flag=T,
-  sc2_x=85, sc2_y=52.25,
-  sc2_step1=5, sc2_step2=21,
-  # file_params = l_files, # these are default so doesnt matter
-  # plot_params = l_plot, 
-  sel_unit_price = 14)
+  input_data = all_results_single_incremental_case,
+  save_flag  = T,
+  sc1_step1  = 4,
+  sc1_step2  = 14,
+  sc2_x      = 65,
+  sc2_step1  = 5,
+  sc2_step2  = 27.5,
+  sc3_y=85,
+  sc3_step1=8, sc3_step2=25,
+  sel_unit_price = 18)
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
@@ -110,7 +113,7 @@ fcn_plot_test2return_treatm_acc_plane_cont_col_ALL_VARS_min(
     # input_data = all_results_single_incremental_case,
     save_flag = T,
     input_data = all_results_single_incremental_case,
-    sel_price_vals = unique(all_results_single_incremental_case$c_ctb)[3:6] # +3
+    sel_price_vals = unique(all_results_single_incremental_case$c_ctb)[2:5] # +3
   )
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### 
@@ -123,8 +126,8 @@ fcn_plot_test2return_treatm_acc_plane_cont_col_ALL_VARS_min(
 # COLOR CODE by cost eff region
 
 fcn_plot_test2return_treatm_acc_plane_SEP(
-    save_flag = T,
+    save_flag = F,
     all_sel_vars = c("NMB_label","QALY_label","ICER_label","increm_cost_label"),
     input_data = all_results_single_incremental_case,
-    sel_price_vals = unique(all_results_single_incremental_case$c_ctb)[3:6])
+    sel_price_vals = unique(all_results_single_incremental_case$c_ctb)[2:5])
 
